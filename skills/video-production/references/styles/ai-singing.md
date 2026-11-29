@@ -1,49 +1,65 @@
 # Style Module: AI Singing / Story Song Ad (`--style ai-singing`)
 
-A sung video sales letter (1–5 min) over 3D Pixar-style animation (combine with `pixar-3d.md` for visual direction and sheets). The generated song is the absolute timing spine — never cut, trim, or speed up the body of the song.
+A sung video sales letter (1–5 min) over any visual style (load `pixar-3d.md`, `photoreal.md`, `claymation.md`, or `medical-cgi.md` for sheets, stills and clips; `ai-singing` is the audio/timing format, not the visual style). The chosen song take is the timing spine: picture is cut to it, it is never sped up or stretched, and only its silent head may be trimmed.
 
-## 1. Lyrics & Song Script
+## 1. Lyrics
 
-1. **Real song craft, never plain prose:** Rhymed couplets (4–10 words per line, one visual beat = 2–4 s), steady meter, one refrain that returns 2–4 times and flips meaning at the payoff.
-2. **Product & before/after arc:** Lock the hero's **before** (visible problem/dullness) and **after** (visible transformation) sheets upfront in `PROJECT_STATE.json` so the visual story matches the product logic.
-3. **Validate with `song.py`:**
-   ```bash
-   python3 <skill-dir>/scripts/song.py lyrics video-N/song/lyrics-v1.md --video video-N
+1. **Real song craft, never prose:** rhymed couplets (4–10 words a line, one visual beat = 2–4 s), steady meter, one refrain that returns 2–4 times and flips meaning at the payoff (if the client supplies locked lyrics or a finished song take, follow their words and skip Suno).
+2. **Write lines a picture can show.** Every line becomes a shot that pictures it literally ("before the kettle's boiled" → the kettle on the hob, not Jo looking sad). A line with two ideas becomes two shots, so write lines that hold one idea where you can.
+3. **The hook is the brief's hook.** The first 3–5 s decide whether anyone watches: take the opening the brief asks for, picture it literally, motion in the first second, no one introducing themselves to camera (if the brief itself asks for a talking-to-camera opener, flag it in **Open questions** with a literal-action alternative).
+4. **Before/after arc** locked in `PROJECT_STATE.json` before any still, so the picture follows the product logic.
+5. **Check:** `python3 <skill-dir>/scripts/song.py lyrics video-N/song/lyrics-hook-1.txt --video video-N` flags lines too long or short for a shot and writes the lead lines to `voiceover/script.md`.
+
+## 2. Suno: one main take, hook variants by Edit lyrics
+
+Hook 1 is the main song. When the brief asks for multiple hooks, Hooks 2 and 3 are the same song with a different opening, made in Suno with **Edit → Edit lyrics (replace section) on the hook lines only**, so the body is sung the same way and the edit can be cloned (skip if the brief asks for 1 hook only).
+
+Give the user, in this order, each in its own fenced copy box (and save them in `video-N/song/`):
+
+1. **Style** (`style.txt`): short positive keywords matching the brief's voice/accent/genre, never section structure, never a real artist:
+   ```text
+   theatrical pop-rock, Broadway storytelling, 104 BPM, expressive mature female vocal, conversational talk-singing verses, belted choruses, driving piano, strings, punchy drums, vocals at 00:00, tight ending
    ```
-   Fix any lines flagged too long or too short, and save the clean lead lines to `video-N/voiceover/script.md`.
+2. **Hook 1 lyrics, the whole song** (`lyrics-hook-1.txt`): plain `[Verse]`, `[Chorus]`, `[Outro]`, `[End]` tags only; no `{music cues}` or `(backing answers)`; spell the brand name phonetically if Suno mispronounces it.
+3. **Then, once hook 1 is chosen: only the hook 2 and hook 3 opening lines** (`lyrics-hook-2.txt`, `lyrics-hook-3.txt`), each labelled with the hook-1 lines it replaces. Never re-send the whole song for them.
 
-## 2. Suno Generation (Default) — Copy-Ready Formatting Lock
+Save the chosen takes as `video-N/song/takes/hook-1.mp3` (or `.wav`; and `hook-2.*`, `hook-3.*`). Check the take's total runtime against the brief's target duration before timing shots — if it runs far over target, flag it before planning.
 
-Always give the user **two separate, clean fenced copy boxes** (and save to `video-N/song/suno/style.txt` and `lyrics.txt`) so they can paste straight into Suno Create → Advanced (paid plan required for ads):
+## 3. Check the take before planning on it
 
-- **Box 1 — Style prompt ONLY** (short, positive keywords only; **NEVER put `[Verse]`, `[Chorus]`, or section-by-section structure inside the Style box**):
-  ```text
-  short commercial jingle, [GENRE], [BPM] BPM, [VOCAL: gender, age, tone], clear diction, brand name sung clearly, vocals start at 00:00, no build-up, memorable hook, tight ending
-  ```
-  *Proven alternatives:* `"theatrical pop-rock, Broadway storytelling, 104 BPM, expressive mature female vocal, conversational talk-singing verses, powerhouse belted choruses, driving piano, strings, punchy drums, vocals at 00:00"`. Never name real artists.
-- **Box 2 — Lyrics ONLY** (plain `[Verse]`, `[Chorus]`, `[Outro]`, `[End]` tags only — strip `{music cues}` and `(backing answers)`; put the brand name on its own line, spelled phonetically if Suno mispronounces it).
+Suno drops lines, half-sings them and repeats phrases. Catch it before shots are timed:
 
-## 3. Intro-Trim & Vocal-Onset Sync (`vocals` + `transcribe`)
+```bash
+transcribe --vocals video-N/song/takes/hook-1.mp3          # writes hook-1.vocals.wav + hook-1.words.json
+python3 <skill-dir>/scripts/song.py check video-N --take hook-1
+```
 
-Suno often adds a 1–5 s instrumental intro before the first sung word, and instruments mask ASR word timestamps.
+`check` lists each lyric line as DROPPED, PARTLY sung, or with EXTRA words (and when). Fix a bad line with Suno's phrase-level edit (replace that section) rather than a new song, then check again. Report what you found and what you changed.
 
-1. Save the chosen take to `video-N/voiceover/recording.wav`.
-2. **Split vocals first** using `vocals` (MelBand RoFormer via `transcribe` skill) so timing and captions run on the isolated voice stem alone.
-3. **Check exact vocal onset:** If there is an instrumental intro before the first lyric, either trim the intro head cleanly OR plan dedicated silent establishing/beat-synced shots for those opening seconds — **never have a character start lip-syncing at `0.0 s` while only instruments are playing.**
-4. Time every lyric line with `video-plan` (`plan.py voiceover video-N`). Flag any line ASR can't find so the user can check if the singer dropped or mangled it.
-5. **Capability-aware audio fast-path:** If your runtime supports native audio input (e.g., Gemini / Antigravity), listen directly to the Suno `.mp3` and separated `vocals.wav` to verify the intro swell, exact vocal onset, held notes, and musical phrasing when matching visuals to beats — still relying on `vocals` → `transcribe` for exact timestamps. Text-only agents rely on `vocals` + `transcribe` + `pauses.py`.
+**Silent head:** if the take has an instrumental intro the user wants gone, trim it in the edit and record the trim (`song_trim` in `PROJECT_STATE.json`, a dated line in `AGENTS.md`). PLAN times stay in take time; every edit position is PLAN time minus the trim.
 
-## 4. Visual Planning & Production
+## 4. Time every shot from the sung onsets
 
-- **Mix singing & silent B-roll:** About 30–40% of runtime is on-camera lip-sync (`SUNG`: hook, refrains, climax); the remaining 60–70% is silent 3D B-roll (`pixar-3d.md`) cutting every 2–4 s. Every second of the song (including instrumental breaks and the 2–5 s end-card tail) needs picture.
-- **B-roll clips:** Generate in direct 1080p via `make.py clips` (muted under the song in the edit).
-- **Lip-sync shots (outside Flow):** Flow cannot take an audio track. Generate each sung shot's approved still first, then cut gapless audio slices:
-  ```bash
-  python3 <skill-dir>/scripts/song.py slice video-N 1-2 14 38-39
-  ```
-  (`--all` slices the entire song into ≤10 s consecutive chunks.) Hand off each still + character sheet + slice to an audio-driven lip-sync model (`MiniMax H3 Max`, `Seedance 2.0`, Sync Labs, or HeyGen via `elevenlabs-creative`).
+Cuts land where the voice comes in, one frame early, measured on the vocal stem: never on brief times or a guess.
 
-## 5. Edit & Captions Handoff
+```bash
+python3 <skill-dir>/scripts/song.py onsets video-N --take hook-1            # table: planned vs sung start
+python3 <skill-dir>/scripts/song.py onsets video-N --take hook-1 --write    # rewrite PLAN.md's Time column (backs up PLAN.md)
+```
 
-- Full uncut song on A1; every video clip muted above it (`filmcraft-edit`). Never run `filmcraft-pacing` silence removal on a song ad.
-- Captions (`captions-filmcraft`) always time from the vocal stem (`vocals` → `transcribe`) and use the lyric sheet's exact lead lines (especially across dragged/held notes).
+`--first 15c=foam` names the first sung word when the row's lyric starts mid-phrase; `--pin 1f=7.07` holds a hand-set time; instrumental rows start where the voice stops. Re-run after any shot is added, split or merged.
+
+**Music map (optional).** `song.py map video-N --take hook-1` asks Gemini (through `agy`) to listen and writes `song/music-map-hook-1.md`: sections, instrumental gaps, drops, the climax. Use it to place reveals, transitions and the end card on the music; it never replaces `onsets` for cut times. Skip it when `agy` is not installed.
+
+## 5. Pictures
+
+- **One literal idea per shot, cut every 2–4 s,** following `pixar-3d.md` for sheets, references and clips. Instrumental gaps get a picture that moves (a reveal wipe, a camera drift), never a frozen still.
+- **On-camera singing: about 5–15% of clips,** in Flow with the line quoted in the clip (`pixar-3d.md` §4, `says=(who, line, "sings")` in the spec). Pick the lines that land a turn: the friend's verdict, the product reveal, the last line. The clip's own voice is muted in the edit; its in-point is moved so the mouth moves on the song's word (`make.py speech` says where each line starts).
+- **Audio-driven lip-sync (fallback, on request):** when the user wants a mouth locked to the song itself, cut the song slices with `song.py slice video-N 14 38-39` and route still + sheet + slice to a lip-sync model via `elevenlabs-creative` (credits need the user's yes).
+
+## 6. Edit, hooks and captions
+
+- **Animatic before clips:** `make.py animatic --trim <song_trim>` (each shot held for its PLAN slot over the song), or `filmcraft-edit`'s `fc_hooks.py animatic` for a labelled FilmCraft timeline the user can scrub.
+- **Hook 1** is built in FilmCraft from the 1080p finals over the full take on A1 (`filmcraft-edit`). Never run silence removal on a song ad.
+- **Hooks 2 and 3:** `fc_hooks.py clone video-N --take hook-2 --opening edit/open-2.json` puts hook 1's body on the new take, moving every cut onto the same sung word and keeping each clip at 100% speed. Re-run after every hook-1 change.
+- **Captions** (`captions-filmcraft`) are timed on each take's vocal stem and use the lyric sheet's lead lines.

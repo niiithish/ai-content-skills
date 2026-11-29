@@ -20,7 +20,13 @@ Exit 1 when anything fails; prints one line per problem, "OK" lines otherwise.
 import argparse, json, subprocess, sys
 from pathlib import Path
 
-F = 10584000000  # ticks per frame at 24 fps
+T = 254016000000  # ticks per second
+F = T // 24       # ticks per frame; main() resets it from the sequence's own frame rate (30 fps edits are common)
+
+
+def frame_ticks(s):
+    r = s.get("settings", {}).get("frame_rate") or {"num": 24, "den": 1}
+    return T * r["den"] // r["num"]
 
 
 def seq(p):
@@ -80,7 +86,9 @@ def main():
     ap.add_argument("--from", dest="from_", type=int, default=0)
     a = ap.parse_args()
     bad = 0
+    global F
     s = seq(a.project)
+    F = frame_ticks(s)
     names = {c["clip"]: c["name"] for _, c in clips(s)}
 
     # 1. whole-frame clips

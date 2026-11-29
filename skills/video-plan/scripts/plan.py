@@ -10,6 +10,13 @@
                                                voiceover/timing.md
   plan.py voiceover VIDEO_DIR --on-camera      lines spoken inside the clips (Flow makes the voice): time each
                                                from its word count, no Cartesia; writes voiceover/timing.md
+  plan.py lint VIDEO_DIR                       check the shot table before anyone sees it: hard-for-the-model
+                                               actions (video-production's risks.py), the hook, repeated framings,
+                                               long or two-idea lines, the on-camera share, speech slots
+  plan.py feedback VIDEO_DIR [--loom URL] [--from FILE]
+                                               client notes: saves the text (stdin or FILE) verbatim to
+                                               brief/feedback/DATE/client.md, downloads a Loom with yt-dlp,
+                                               transcribes it and makes frame sheets, then prints what to read
   plan.py pdf VIDEO_DIR                        PLAN.pdf from PLAN.md (rerun after every edit); first rewrites
                                                the summary line under the title (shots, length, average and
                                                longest shot) and flags gaps, overlaps and shots over 10 s
@@ -36,11 +43,11 @@ import wave
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
-CLIP_LENGTHS = (4, 6, 8, 10)
-HEADROOM = 1.0  # seconds of picture past a line's slot; a clip that is too long only gets trimmed
+CLIP_LENGTHS = (4, 6, 8, 10, 12, 15)  # 12/15 s need Omni 1.2 (3-15 s); 1.1 accounts stop at 10
+HEADROOM = 2.0  # seconds of picture past a slot: the edit trims a long clip, but a short one would have to be slowed (never)
 TIME = re.compile(r"^([\d.]+)\s*[–-]\s*([\d.]+)\s*s$")  # a shot's Time cell: "12.6 – 14.4 s"
 ON_CAMERA_WPS = 3.2  # words per second Flow speaks a line asked for "at a brisk, natural pace" (Mysa video 2, measured: 3.0-3.3)
-ON_CAMERA_HEADROOM = 0.5  # the clip ends this soon after the last word; the character holds the pose
+ON_CAMERA_HEADROOM = 2.5  # Flow often starts the line ~1 s in and needs a beat after it; shorter clips cut the last word
 LINE_GAP = 0.4  # pause between lines in the scratch read
 CARTESIA = "https://api.cartesia.ai"
 CARTESIA_VERSION = "2026-08-14"
@@ -198,17 +205,36 @@ def heard_times(audio, lines):
         from transcribe import words
     except ImportError:
         die("needs the transcribe skill next to this one (skills/transcribe), used to time the real voiceover")
-    norm = lambda w: re.sub(r"[^a-z0-9']", "", w.lower())
+    num_w = {"0": "zero", "1": "one", "2": "two", "3": "three", "4": "four", "5": "five", "6": "six", "7": "seven",
+             "8": "eight", "9": "nine", "10": "ten", "11": "eleven", "12": "twelve", "13": "thirteen", "14": "fourteen",
+             "15": "fifteen", "16": "sixteen", "17": "seventeen", "18": "eighteen", "19": "nineteen", "20": "twenty"}
+    def expand(text):
+        # split camelCase / alpha-digit boundaries (Blend11 -> blend eleven, goodMix -> good mix)
+        s = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
+        s = re.sub(r"([A-Za-z])(\d)", r"\1 \2", s)
+        s = re.sub(r"(\d)([A-Za-z])", r"\1 \2", s)
+        toks = []
+        for raw in re.split(r"[\s\-–—/]+", s):
+            w = re.sub(r"[^a-z0-9']", "", raw.lower())
+            if w in num_w:
+                toks.append(num_w[w])
+            elif w:
+                toks.append(w)
+        return toks
     wj = audio.with_suffix(".words.json")  # `cartesia say` writes its own exact word times here
     if wj.is_file() and wj.stat().st_mtime >= audio.stat().st_mtime:
         print(f"word times from {wj.name}")
-        got = [(w["word"], w["start"], w["end"]) for w in json.loads(wj.read_text())]
+        raw_w = json.loads(wj.read_text())
+        raw_w = raw_w["words"] if isinstance(raw_w, dict) else raw_w
+        got = [(w["word"], w["start"], w["end"]) for w in raw_w]
+        src_note = f"timed from {wj.name}"
     else:
         song = (audio.parent.parent / "song").is_dir()   # a sung ad: time the separated vocals, not the mix
         print(f"transcribing {audio.name}{' (vocal stem: song)' if song else ''} ...")
         got = words(audio, vocals=song)
-    heard = [(norm(w), s, e) for w, s, e in got if norm(w)]
-    script = [(i, norm(w)) for i, line in enumerate(lines) for w in line.split() if norm(w)]
+        src_note = "timed with speech-to-text"
+    heard = [(tok, s, e) for w, s, e in got for tok in expand(w)]
+    script = [(i, tok) for i, line in enumerate(lines) for tok in expand(line)]
     matched = {}
     sm = difflib.SequenceMatcher(None, [s[1] for s in script], [h[0] for h in heard], autojunk=False)
     for a, b, n in sm.get_matching_blocks():
@@ -218,7 +244,7 @@ def heard_times(audio, lines):
     for i in range(len(lines)):
         ts = [matched[k] for k, (li, _) in enumerate(script) if li == i and k in matched]
         timings.append((min(s for s, _ in ts), max(e for _, e in ts)) if ts else None)
-    return timings
+    return timings, src_note
 
 
 def clip_for(seconds):
@@ -237,7 +263,7 @@ def on_camera_timing(video, lines):
             clips = f"{clip} s"
         else:  # the fewest clips of up to 10 s, each holding whole sentences
             n = -(-(length + ON_CAMERA_HEADROOM) // 10)
-            clips = f"split into {int(n)} × 10 s at a sentence break"
+            clips = f"split into {int(n)} × 10 s at a sentence break (or one 15 s on Omni 1.2)"
         rows.append(f"| {i} | {words} | {length:.1f} s | {clips} | {text} |")
     body = (f"# Line timing (spoken on camera)\n\nSource: word count. Length {total:.1f} s of speech.\n\nFlow generates the voice inside each clip, so each line is timed from "
             f"its word count at {ON_CAMERA_WPS:g} words a second, a brisk delivery. Clips is the shortest Flow length that "
@@ -260,12 +286,16 @@ def cmd_voiceover(args):
         return
     lines = script_lines(video)
     audio = real_voiceover(video)
+    speed = args.speed or 1.0
     if audio:
-        timings, source = heard_times(audio, lines), f"{audio.name} (the real voiceover, timed with speech-to-text)"
+        timings, src_note = heard_times(audio, lines)
+        source = f"{audio.name} (the real voiceover, {src_note}" + (f", scaled to {speed:g}x)" if speed != 1.0 else ")")
     else:
         audio, timings = scratch_read(c, video, lines)
         source = f"{audio.name} (Cartesia scratch read, voice {c['CARTESIA_VOICE']}, speed {c['CARTESIA_SPEED']})"
-    total = ffprobe_duration(audio)
+    total = ffprobe_duration(audio) / speed
+    if speed != 1.0:
+        timings = [(s / speed, e / speed) if tm else None for tm in timings for s, e in ([tm] if tm else [(0, 0)])]
     starts = [tm[0] for tm in timings if tm]
     rows = ["| Line | In | Out | Slot | Clip | Text |", "|---|---|---|---|---|---|"]
     for i, (text, tm) in enumerate(zip(lines, timings), 1):
@@ -281,8 +311,9 @@ def cmd_voiceover(args):
             f"under that line must cover it. Clip is the shortest Flow length that holds the slot plus {HEADROOM:.0f} s. "
             f"A line marked split needs two or more shots whose lengths add up to at least the slot plus {HEADROOM:.0f} s. "
             f"In and Out are the caption in/out times.\n\n" + "\n".join(rows) + "\n")
-    (video / "voiceover" / "timing.md").write_text(body)
-    print(body + f"\n{video / 'voiceover' / 'timing.md'}")
+    out_name = f"timing-{speed:g}x.md" if speed != 1.0 else "timing.md"
+    (video / "voiceover" / out_name).write_text(body)
+    print(body + f"\n{video / 'voiceover' / out_name}")
 
 
 # ---------- PLAN.pdf ----------
@@ -357,25 +388,39 @@ table.what-we-show td:nth-child(3) { width: 32%; }
 """
 
 
-def shots(md):
+def shots(md, main_only=False):
     """[(shot, start, end)] from the shot table's Time column."""
     out = []
     for l in md.splitlines():
         c = [x.strip() for x in l.strip().strip("|").split("|")]
         if l.lstrip().startswith("|") and len(c) > 1 and (m := TIME.match(c[1])):
+            if main_only and not re.fullmatch(r"\d+[a-z]?", c[0]):
+                continue
             out.append((c[0], float(m[1]), float(m[2])))
     return out
 
 
+def song_take(video):
+    takes = video / "song" / "takes"
+    return next((takes / f"hook-1.{e}" for e in ("mp3", "wav", "m4a", "aac") if (takes / f"hook-1.{e}").is_file()), None)
+
+
 def summary(md, video):
     """Rewrite the line under the title and print what to check in the shot timings."""
-    rows = shots(md)
+    rows = shots(md, main_only=True) or shots(md)
     if not rows:
         return md
     end = rows[-1][2]
     longest = max(rows, key=lambda r: r[2] - r[1])
-    audio = real_voiceover(video) or next((p for p in [video / "voiceover" / "scratch.wav"] if p.is_file()), None)
-    timed = f"timed to `voiceover/{audio.name}`" if audio else "not timed to a voiceover yet"
+    vo = real_voiceover(video) or next((p for p in [video / "voiceover" / "scratch.wav"] if p.is_file()), None)
+    sg = song_take(video)
+    audio = vo or sg
+    if vo:
+        timed = f"timed to `voiceover/{vo.name}`"
+    elif sg:
+        timed = f"timed to `song/takes/{sg.name}`"
+    else:
+        timed = "not timed to a voiceover yet"
     line = (f"{len(rows)} shots, {end:.1f} s, {timed}. New shot every {end / len(rows):.1f} s on average; "
             f"longest {longest[2] - longest[1]:.1f} s (shot {longest[0]}).")
     for (a, _, e), (b, s, _) in zip(rows, rows[1:]):
@@ -395,6 +440,118 @@ def summary(md, video):
     if not rest.startswith(("**", "|")):  # replace the old summary line, else insert one
         rest = rest.split("\n", 1)[1].lstrip("\n") if "\n" in rest else ""
     return md[:m.end()] + line + "\n\n" + rest
+
+
+RISKS = SKILL.parent / "video-production" / "scripts" / "risks.py"
+TALK = re.compile(r"lip-?sync|\b(says|sings|speaks|asks|shouts|whispers|mouths)\b|(?<!label )(?<!pack )(?<!bottle )(?<!pouch )(?<!box )to camera", re.I)
+FRAMING = re.compile(r"\b(wide|medium|close|close-up|closer|extreme|low|high|top-down|overhead|pov|over-the-shoulder|front-on|"
+                     r"side-on|side view|profile|tracking|follow|insert|macro|aerial|from behind|behind|two-shot|full[- ]length|establishing|"
+                     r"shoulder|selfie|view|angle|zoom(ed)?|framing|shot|push-in|pull-out|pull back|locked|cutaway|cross-section)\b", re.I)
+
+
+def talks(what):
+    """True when the shot has someone speak or sing on camera ("no lip-sync" and "never speaks" don't count)."""
+    return any(not re.search(r"\b(no|not|never|without|silent)\b[^.;]{0,12}$", what[:m.start()], re.I) for m in TALK.finditer(what))
+
+
+def table(md):
+    """[(shot, start, end, voiceover, what we show)] from the shot table."""
+    out = []
+    for l in md.splitlines():
+        c = [x.strip() for x in l.strip().strip("|").split("|")]
+        if l.lstrip().startswith("|") and len(c) > 3 and (m := TIME.match(c[1])):
+            out.append((c[0], float(m[1]), float(m[2]), c[2], " | ".join(c[3:])))
+    return out
+
+
+def cmd_lint(args):
+    """Warnings, not rules: each line says why it matters and what usually fixes it."""
+    video = Path(args.video).expanduser().resolve()
+    plan = video / "PLAN.md"
+    if not plan.is_file():
+        die(f"no {plan}")
+    rows = table(plan.read_text())
+    if not rows:
+        die("no shot table with Time cells like '0.0 – 3.2 s' in PLAN.md")
+    notes = []
+    say = lambda shot, msg: notes.append(f"  {shot:>5}  {msg}")
+    # the hook: the first seconds decide whether anyone watches the rest
+    s0, a, b, vo, what = rows[0]
+    if b - a > 3.5:
+        say(s0, f"opening shot holds {b - a:.1f} s: the first image should change by ~3 s (split it, or cut on the first sung/spoken word)")
+    if re.search(r"to camera|talking head|introduces (her|him)self", what, re.I):
+        say(s0, "opens on someone talking to camera: openers that show the line's problem literally, with motion in the first second, hold better")
+    if re.search(r"\b(locked|static)\b", what, re.I) and not re.search(r"push|pull|dolly|track|follow|tilt|pan|zoom|orbit", what, re.I):
+        say(s0, "opening shot reads static: give it motion in the first second (a move, or an action already under way)")
+    # the model: actions it rarely gets right
+    if RISKS.is_file():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("risks", RISKS)
+        risks = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(risks)
+        for shot, _, _, _, what in rows:
+            for rid, w, fix, _ in risks.scan(what):
+                say(shot, f"hard for the model ({rid}: '{w}'): {fix}")
+    # framing, line length, speech slots
+    frame = lambda w: re.split(r"[:.]", w, maxsplit=1)[0].strip().lower()  # "kitchen, low angle, locked"
+    for (s1, *_, w1), (s2, *_, w2) in zip(rows, rows[1:]):
+        if FRAMING.search(frame(w2)) and frame(w1) == frame(w2) and not re.search(r"same|continu|chain", w2, re.I):
+            say(s2, f"same framing as {s1} ('{frame(w2)[:50]}'): change the camera between adjacent shots, or say why it repeats")
+    for shot, a, b, vo, what in rows:
+        words = len(re.findall(r"[\w']+", re.sub(r"\(.*?\)|\[.*?\]", "", vo)))
+        if words >= 12 and b - a < 6:
+            say(shot, f"{words} words in {b - a:.1f} s: if the line holds two ideas, picture each one in its own shot")
+        if b - a > 10:
+            say(shot, f"{b - a:.1f} s: longer than one clip should carry; split it")
+    bare = [r[0] for r in rows if not FRAMING.search(r[4][:140])]
+    if bare:
+        notes.append(f"  no framing in the first words of: {' '.join(bare)} (open with 'Place, framing:', e.g. 'Kitchen, low wide, locked:')")
+    talk = [r[0] for r in rows if talks(r[4])]
+    share = len(talk) / len(rows)
+    is_song = bool(song_take(video) or (video / "song").is_dir())
+    if len(rows) >= 10 and share > 0.2:
+        notes.append(f"  on camera: {len(talk)}/{len(rows)} shots ({share:.0%}) speak or sing; 5-15% hits harder, keep the lines that land a turn")
+    elif is_song and len(rows) >= 15 and not talk:
+        notes.append("  on camera: no shot speaks or sings; two or three well-chosen lines (the turn, the payoff) lift a sung ad")
+    print("\n".join(notes) if notes else "nothing to check")
+    print(f"\n{len(rows)} shots · {len(notes)} note(s) · on camera {len(talk)} ({share:.0%})")
+
+
+def cmd_feedback(args):
+    """Client notes go in verbatim with their date, so every later change can quote the client's own words."""
+    video = Path(args.video).expanduser().resolve()
+    base = video / "brief" if (video / "brief").is_dir() else video.parent / "brief"
+    import datetime
+    dm = re.search(r"(\d{4}-\d{2}-\d{2})", Path(args.from_file).name) if args.from_file else None
+    day = dm[1] if dm else datetime.date.today().isoformat()
+    dest = base / "feedback" / day
+    n = 2
+    while dest.exists() and any(dest.iterdir()):
+        dest = base / "feedback" / f"{day}-{n}"
+        n += 1
+    dest.mkdir(parents=True, exist_ok=True)
+    text = Path(args.from_file).read_text(encoding="utf-8-sig") if args.from_file else ("" if sys.stdin.isatty() else sys.stdin.read())
+    if text.strip():
+        (dest / "client.md").write_text(f"<!-- client feedback, verbatim, received {day} -->\n{text.rstrip()}\n")
+        print(f"saved   {dest / 'client.md'}")
+    if args.loom:
+        if not shutil.which("yt-dlp"):
+            die("needs yt-dlp to download the Loom")
+        subprocess.run(["yt-dlp", "-q", "--no-playlist", "-f", "mp4/best", "-o", str(dest / "loom.%(ext)s"), args.loom], check=True)
+        media = next(dest.glob("loom.*"))
+        print(f"loom    {media}")
+        if shutil.which("transcribe"):
+            subprocess.run(["transcribe", str(media), "--out-dir", str(dest)], check=True, capture_output=True)
+            print(f"words   {dest / (media.stem + '.txt')} (+ .words.json: what they say at each second)")
+        sheet = dest / "frames-%02d.jpg"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(media), "-vf",
+                        "fps=1/2,scale=360:-1,drawtext=text='%{pts\\:hms}':x=8:y=8:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.6,tile=4x4",
+                        str(sheet)], check=True)
+        print(f"frames  {len(list(dest.glob('frames-*.jpg')))} sheet(s), a frame every 2 s with its time: {dest}/frames-*.jpg")
+    if not text.strip() and not args.loom:
+        die("nothing to save: pipe the client's text in, pass --from FILE, or --loom URL")
+    print("\nNext: read it all, list each note as a change (shot, what, why in the client's words), confirm the list "
+          "with the user, then log the agreed ones in AGENTS.md Decisions with today's date.")
 
 
 def cmd_pdf(args):
@@ -430,12 +587,19 @@ def main():
     p.add_argument("video", nargs="?", default="video-1")
     p = sub.add_parser("voiceover")
     p.add_argument("video")
+    p.add_argument("--speed", type=float, default=1.0, help="playback speed to scale word timings to (e.g. 1.1 -> timing-1.1x.md)")
     p.add_argument("--on-camera", action="store_true", help="lines spoken inside the clips: time them from word count, no Cartesia")
     p.add_argument("--voices", nargs="?", const="", metavar="WORD", help="list Cartesia English voices, optionally matching WORD")
     p = sub.add_parser("pdf")
     p.add_argument("video")
+    p = sub.add_parser("lint")
+    p.add_argument("video")
+    p = sub.add_parser("feedback")
+    p.add_argument("video")
+    p.add_argument("--loom", metavar="URL", help="a Loom (or any yt-dlp) link: download, transcribe, frame sheets")
+    p.add_argument("--from", dest="from_file", metavar="FILE", help="read the client's text from FILE instead of stdin")
     args = ap.parse_args()
-    {"init": cmd_init, "voiceover": cmd_voiceover, "pdf": cmd_pdf}[args.cmd](args)
+    {"init": cmd_init, "voiceover": cmd_voiceover, "pdf": cmd_pdf, "lint": cmd_lint, "feedback": cmd_feedback}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Place sheet
 
-The layout every style uses for an environment reference sheet: depth, boundaries, openings, landmarks and object placement clear enough for every still and clip there. It is written for photoreal; the style skill's `references/places.md` says what changes. Which places get one: `video-plan` step 7 (animated and clay videos, places with characters in two or more shots; photoreal videos use a hero still per place instead, unless the user asks). CGI, macro, cutaway, diagram and abstract visuals, product close-ups and places seen in one shot get no sheet: the still prompt describes them.
+The layout every style uses for an environment reference sheet: depth, boundaries, openings, landmarks and object placement clear enough for every still and clip there. Which places get one: `video-plan` step 5 (places with characters in two or more shots). **Every place sheet is a pair: this main sheet plus a reverse sheet made from it** ([reverse-sheet.md](reverse-sheet.md)), and both are approved before any still there (for photoreal rooms shot mostly as tabletops or tight bench close-ups, the reverse sheet is optional). CGI, macro, cutaway, diagram and abstract visuals, product close-ups and places seen in one shot get no sheet: the still prompt describes them.
 
 Write one JSON object in the structure of [place-blueprint.md](place-blueprint.md) (interior or exterior). Emit parseable JSON with double-quoted keys and strings; no comments, markdown inside the object, trailing commas, or unresolved placeholders. Omit irrelevant fields instead of filling them with guesses. Keep `final_generation_instruction` consistent with the structured fields.
 
@@ -15,7 +15,7 @@ Write one JSON object in the structure of [place-blueprint.md](place-blueprint.m
 
 ## Defaults
 
-- **Exactly one 16:9 landscape output image**, even when the final video is vertical — a single establishing plate, not a portrait canvas or separate angle images
+- **Exactly one 16:9 landscape output image per prompt**, even when the final video is vertical — a single establishing plate, not a portrait canvas or a multi-angle grid (the reverse is its own prompt and image)
 - **True 3/4 view** (mandatory) — never a flat frontal "pretty plate"
 - **One light logic** — one primary source direction and one shadow direction (never two suns)
 - In the JSON image prompt, specify materials, spatial scale, perspective, focus, source direction, exposure, and shadow behavior rather than using `realistic`, `photorealistic`, or `cinematic` as a style label. Daytime defaults to ordinary neutral daylight, not an amber sunset or gold-tinted atmosphere, unless the user or reference asks for it.
@@ -41,7 +41,7 @@ A frontal head-on plate looks like a nice photo but fails as a video location: i
 
 **Exterior / stadium / landscape:** strong foreground, lateral depth, far boundary or focal structure, at least one adjoining side. Entrances, routes, and landmarks stay readable.
 
-**Avoid:** flat head-on façades, centered one-point symmetry, fisheye, extreme ultra-wide stretch, aerial top-down. If multiple views are requested, keep a 3/4 establishing hero that other angles agree with. For action sets that need both sides, still lead with 3/4; add a second reverse/back plate only when the user asks for multi-angle coverage.
+**Avoid:** flat head-on façades, centered one-point symmetry, fisheye, extreme ultra-wide stretch, aerial top-down. The main sheet is the 3/4 establishing hero; the reverse sheet ([reverse-sheet.md](reverse-sheet.md)) and any extra angle (a stair top, a window view) are made from it and must agree with it.
 
 ## Spatial rules
 

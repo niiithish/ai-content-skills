@@ -19,7 +19,9 @@ One paragraph: the render style and the light, as the approved sheets and hero s
 
 ## Environments
 
-| Location | Sheet | Hero still (look reference) | Blocking (who is where, by landmark) | Light (key object, rim, what stays dark) | Shots |
+Every place is a pair: the main sheet and its reverse (made from the main one), both approved before any still there.
+
+| Location | Sheets (main + reverse) | Hero still (look reference) | Blocking (who is where, by landmark) | Light (key object, rim, what stays dark) | Shots |
 |---|---|---|---|---|---|
 
 ## Props
@@ -29,9 +31,9 @@ One paragraph: the render style and the light, as the approved sheets and hero s
 
 ## Decisions
 
-Choices the user or client made that override the skills' defaults. Date each one.
+Choices the user or client made that override the skills' defaults. Date each one, and say who made it (user, client, agent). Client notes are saved verbatim in `brief/feedback/<date>/` first (`plan.py feedback`).
 
--
+- YYYY-MM-DD (user): e.g. sung ads: hook-1 take trimmed by S s at the head (`song_trim` in PROJECT_STATE.json); hooks 2/3 cloned from hook-1 with `fc_hooks.py clone`.
 
 ## Videos
 

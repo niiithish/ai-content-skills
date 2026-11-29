@@ -44,7 +44,7 @@ Shared overlays (`exploding-head-iphone.png`, `cta-arrows-red.png`, `switch-clic
 5. **User tweaks & live change requests.** Once the user tweaks hook 1 in FilmCraft, their saved file is the source of truth.
    - **`"update filmcraft"` ALWAYS means updating the `.fcproj` timeline via the live bridge (`fc.py`).** NEVER run `filmcraft-update` (the app binary updater) unless the user explicitly asks to upgrade the FilmCraft application itself.
    - Back up every `.fcproj` to `edit/backup-<date>-<what>/` before scripting. Never move clips the user placed unless asked.
-6. **Clone hooks 2–3 from the approved hook 1.** Swap only the opening; keep hook 1's entire body intact and verify with `audit.py --body-of`.
+6. **Clone hooks 2–3 from the approved hook 1.** Swap only the opening; keep hook 1's entire body intact and verify with `audit.py --body-of`. Sung ads, whose takes drift: `scripts/fc_hooks.py clone` (see [voiceover.md](references/voiceover.md)).
 7. **Pre-handback QA gate (mandatory before showing the user or exporting).** Run `audit.py` and `fc_qa.py` (see below).
 8. **Export** (only when asked):
    ```bash
@@ -59,6 +59,7 @@ Shared overlays (`exploding-head-iphone.png`, `cta-arrows-red.png`, `switch-clic
 |---|---|
 | `scripts/fc.py` | Safe bridge/file runner (`status`, `run`, `swap`, `relink`, `export`). Automatically targets the live app when the project is open on port 9876, or refuses if FilmCraft is open without its bridge. |
 | `scripts/fc_pace.py` | Waveform-based pause tightening and subtle motion (`report`, `tighten`, `motion`). |
+| `scripts/fc_hooks.py` | Sung/VO ads: `animatic` (labelled PLAN.md timeline over the song for pacing review) and `clone` (hook-1's body onto another song take, every cut on the same sung word, 100% speed). |
 | `scripts/audit.py` | Structural `.fcproj` audit: catches fractional-frame clips, offline/low-res (<720p) media, dropped baseline transitions/effects, and hook 2–3 body drift. |
 | `scripts/fc_qa.py` | Automated pre-handback QA: checks `.fcproj` offline media & fractional frames, and inspects exported video/audio via `ffmpeg`/`ffprobe` for **black frames**, **excessive silence gaps**, **clipping / loudness**, and **codec compliance** (H.264 + AAC). |
 | `scripts/setup.sh` | One-time per-machine setup: generates `~/.config/filmcraft/control-token`, installs `~/.local/bin/filmcraft-live`, overrides desktop launcher, and configures bridge MCP. |

@@ -13,9 +13,9 @@ Check every tile in `make.py review` before showing the user:
 5. **No Burned-In Artifacts:** Zero captions, subtitles, UI buttons, watermarks, film gear (cameras/tripods), or grey reference-sheet backdrops.
 6. **Printed Text & Realistic Competitor Branding:** Hero product labels match the real pack photo (`--ref`). **Never make plain white / blank unbranded packaging** for competitor or alternative products just to avoid trademarks — invent a **realistic fictional retail brand** (believable invented name, clean typography, distinct colors, and real store-bought label layout that contrasts with the hero product).
 7. **Spatial & Background Continuity:** Adjacent shots in the same location share walls, lighting, and left/right character placement (pin characters to room landmarks, not "left/right").
-8. **Start State & Motion:** Still shows the state *before* the clip's action; clips actually move (never a frozen still-image clip) and never exceed Flow's simple-action comfort zone (avoid writing/ticking calendars, complex spins, or simultaneous multi-step hand choreography).
+8. **Staging & Motion:** The still already holds everything the clip needs (doors open, sachet torn, glass on the worktop) and shows the shot's middle moment; clips actually move (never a frozen still-image clip) and stay inside the model's easy actions (`model-easy-actions.md`).
 9. **Eyeline & Tone:** Nobody stares into the camera unless the plan says so; facial expression matches the VO emotion (never smiling on a pain/problem line).
-10. **Talking Clips (Audio Check):** Transcribe with `transcribe` and diff against the script — every word said once, zero dropped/repeated words, zero mid-word cutoffs.
+10. **Talking Clips (Audio Check):** `make.py speech` transcribes every clip whose prompt quotes a line: every word said once, nothing dropped or repeated, not cut off at the end, and the in-point where the line starts.
 
 ## Engine & Batch Failure Locks
 
@@ -33,4 +33,7 @@ Check every tile in `make.py review` before showing the user:
 | **Stray manifests / logs piling up in `scenes/` or `clips/`** | Ad-hoc `flow batch` calls outside `make.py` | Always use `make.py`; all run files and logs stay in `.flow/`. Run `make.py status` to catch stray files. |
 | **Still/clip picks up random outfit or background** | Unneeded extra reference passed | Every ingredient must have one explicit job named in the prompt; remove any reference that isn't strictly needed. |
 | **Regenerated an already-approved shot after compaction** | Lost conversation history | Check `PROJECT_STATE.json` (`approved_stills` / `approved_clips`) before writing any batch job. |
-| **Clips slowed to 77% or stretched audio in edit** | Clip generated shorter than VO line | Time every shot from the real VO/song before generating; pick the shortest Flow length (4/6/8/10 s) that covers the slot + 1 s buffer. Never slow normal action clips to 77%. |
+| **Clip too short for its slot, so someone slows it in the edit** | Clip length = slot, with no room for Flow's lead-in or a late line | Time shots from the real VO/song, then let `prompts.py` size each clip: slot + ~2 s (never under slot + 1 s), speech at least the line + 2.5 s. A clip that still comes up short is **remade longer**, never slowed. |
+| **Same failure on retry after retry (stairs, doors, calendars, a hand-off)** | The action is rare footage for the model | Restage the ordinary version of it (`model-easy-actions.md`); `prompts.py lint` flags these before any spend. Shot 1a of the Bottom Stair ad took 22 stills and 23 clips before "two stairs at a time" became "walks briskly down, jumps off the last three". |
+| **A reverse angle or POV invents a new wall every time** | Only the main environment sheet exists | Make the reverse sheet from the main one (`sheets/reverse-sheet.md`) and feed it by `facing` in the spec. |
+| **New still copies the previous shot's angle** | Previous still passed as a reference for continuity | Say it is for continuity only and name the new camera (`prompts.py` does with `prior=`); keep the framing only for a true edit of that still. |

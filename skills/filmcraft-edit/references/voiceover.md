@@ -16,13 +16,15 @@ Clip sound is muted on all video tracks — A1 is the only voice/song audio.
 
 ## Building Hook 1
 
-1. **Map `PLAN.md` times to the edited voice.** Divide 1.0x script timestamps by voice speed (e.g., 1.1x) and map through any pause cuts removed from A1.
+0. **Animatic first (optional, cheap):** `scripts/fc_hooks.py animatic video-N --trim <song_trim> [--clips]` lays every PLAN.md shot on its Time over the song with its id as a big label on V2: the user scrubs pacing before clip spend. Review only, never delivered.
+1. **Map `PLAN.md` times to the edited voice.** If `PLAN.md` was already timed with `plan.py voiceover --speed 1.1`, only adjust for pause cuts removed from A1; if `PLAN.md` is 1.0x, divide timestamps by voice speed first. Sung ads: PLAN times are already on the sung onsets (`song.py onsets`); subtract only `song_trim` when the take's silent head is cut.
 2. **Select versioned finals.** Use each shot's 1080p final (`clips/clip-N/clip-Nx/final/...-1080p.mp4`), never `clips/all/`.
 3. **Trim Flow lead-in.** Skip dead/static lead-in using motion/audio onset (fallback **0.5–1.0 s**).
 4. **Fit each clip to its slot without ugly slow-downs:**
    - Start-to-end-state clips: speed up to play whole inside the slot so the end state is seen.
    - Standard clips longer than slot: trim out-point to slot length.
-   - Clips shorter than slot: **do not** drag down to ~77% speed. Prefer trimming/tightening the slot, pairing with a second complementary shot, or regenerating a longer clip (report any unavoidable slight slow-down).
+   - Clips shorter than slot: **never slow them down**, not even slightly (user rule). Slide the in-point earlier, pair with a second complementary shot, or list it for a longer remake (`make.py animatic` prints `SHORT by Xs`).
+   - Talking/singing clips: set the in-point so the mouth moves on the voice's word (`make.py speech <shot>` prints where the line starts in the clip).
 5. **Snap cuts onto first words.** Run `fc_captions.py plan` to flag cuts off their spoken phrase, then roll cuts onto the exact first frame of each phrase.
 6. **Captions:**
    - For **voiceover ads**: standard `captions-filmcraft` workflow (`words`, `plan`, `build`, `check`).
@@ -41,7 +43,11 @@ Clip sound is muted on all video tracks — A1 is the only voice/song audio.
 - Side-by-side: crop 25% left and right on each; top/bottom: crop 25% top and bottom on each.
 - Add a thin seam line between halves; place labels as text clips and captions on the seam.
 
+## Punch-ins
+
+When one clip must hold under two or more lines (over ~4 s), split it on a word and scale the second piece 115–140% (centred on the face or the action): it reads as a fresh shot without new footage. Keep it to long holds, one punch per clip, never on silence, and never where the user asked for a plain clip.
+
 ## Cloning Hooks 2 & 3
 
 - **Voiceover ads:** copy the approved `hook-1.fcproj`, replace only the opening shots and hook voiceover (tightened identically), shift the entire body as one block, re-lay music, and verify body parity with `scripts/audit.py --body-of`.
-- **Sung ads:** each Suno hook take drifts slightly (up to ~3 s). Map body cuts piecewise-linearly through shared sung words, anchor the intro by hand to the vocal onset, and rebuild captions per hook.
+- **Sung ads:** each Suno take sings the body with slightly different timing (2–7 s drift by the end). `scripts/fc_hooks.py clone video-N --take hook-2 --opening edit/open-2.json` moves every body cut onto the same sung word of the new take and nudges each clip's in-point so lip-sync holds, all at 100% speed; then rebuild captions per hook. Re-run after every hook-1 change unless the user has hand-tweaked hook 2/3 (then apply the change by clip in each).

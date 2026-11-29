@@ -1,5 +1,16 @@
 # Change Requests & Recipes (Saved `.fcproj`)
 
+## Client notes and Looms
+
+Text the user pastes and says is from the client, and every Loom link, is client feedback: save it before touching the edit, so the exact words survive.
+
+```bash
+video-plan/scripts/plan.py feedback video-N --from notes.txt          # or pipe the text in
+video-plan/scripts/plan.py feedback video-N --loom https://www.loom.com/share/...
+```
+
+Both land in `brief/feedback/<date>/` (client.md verbatim; the Loom as loom.mp4 via yt-dlp, its transcript with times, and frame sheets every 2 s). Read the transcript against the frames to tie each remark to a timeline time and shot, list the changes (shot, what changes, the client's words), confirm the list with the user, then apply them below and log them, dated, in `AGENTS.md`.
+
 ## Standard Change-Request Procedure
 
 1. **Back up first:** copy every affected hook to `edit/backup-<date>-<what>/`.

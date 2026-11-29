@@ -18,7 +18,8 @@
 #   video-N/project.conf              batch concurrency & RPM
 #   video-N/scenes/stills-batch.json  video-N/clips/clips-batch.json
 #   video-N/edit/ review/ deliverables/ .flow/
-#   video-N/scripts/make.py           copied from the skill (--update-scripts refreshes it)
+#   video-N/scripts/make.py prompts.py risks.py   copied from the skill (--update-scripts refreshes them)
+#   video-N/spec/shots.py             the shot spec prompts.py builds every still/clip prompt from
 set -euo pipefail
 
 ROOT=""; VIDEO_NAME=""; UPDATE=0; STYLE=photoreal
@@ -84,10 +85,23 @@ EOF
   made "${REL}project.conf"
 fi
 
-if [[ ! -e "$VIDEO/scripts/make.py" || $UPDATE == 1 ]]; then
-  cp "$SKILL/scripts/make.py" "$VIDEO/scripts/make.py"
-  chmod +x "$VIDEO/scripts/make.py"
-  echo "wrote   ${REL}scripts/make.py"
+for s in make.py prompts.py risks.py; do
+  if [[ ! -e "$VIDEO/scripts/$s" || $UPDATE == 1 ]]; then
+    cp "$SKILL/scripts/$s" "$VIDEO/scripts/$s"
+    chmod +x "$VIDEO/scripts/$s"
+    echo "wrote   ${REL}scripts/$s"
+  fi
+done
+
+mkdir -p "$VIDEO/spec"
+if [[ ! -e "$VIDEO/spec/shots.py" ]]; then
+  # sheets live in the client's assets/ (one level up from video-N, or here for a standalone ".")
+  UP="../"; [[ "$VIDEO_NAME" == "." ]] && UP=""
+  SPEC_STYLE="$STYLE"
+  [[ "$SPEC_STYLE" == "ai-singing" ]] && SPEC_STYLE="pixar-3d" && echo "note: ai-singing is a format; spec/shots.py STYLE defaulted to pixar-3d (change to photoreal/claymation/medical-cgi if needed)"
+  sed -e "s/^STYLE = \"pixar-3d\"/STYLE = \"$SPEC_STYLE\"/" -e "s|=\"assets/|=\"${UP}assets/|g" \
+      "$SKILL/templates/shots.py" > "$VIDEO/spec/shots.py"
+  made "${REL}spec/shots.py"
 fi
 
 cat <<EOF
@@ -96,4 +110,5 @@ Project: $ROOT
 Video:   $VIDEO
 Style:   $STYLE (references/styles/$STYLE.md)
 Run tools with:  $VIDEO/scripts/make.py status
+Prompts from:    $VIDEO/spec/shots.py  ->  $VIDEO/scripts/prompts.py lint
 EOF

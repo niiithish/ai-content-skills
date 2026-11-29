@@ -6,7 +6,8 @@ Real-world ad scenes, lifestyle, and product B-roll under a voiceover. Must look
 
 - **Character sheets:** Shared layout (`../sheets/character-sheet.md`). For realistic human character sheets, check `PROJECT_STATE.json` (`engines.sheets_human` — currently `Seedream 5.5 1K` via `elevenlabs-creative` is strong, though Flow's upcoming image model is expected to supersede it). Lock target demographics, age, and before/after appearance upfront.
 - **Product sheet:** Always build from the client's real product photo (`--ref <photo>`, `../sheets/product-sheet.md`). Never invent a label from text.
-- **No environment sheets by default.** Each location's **first approved still** acts as its look reference for later stills in that place (pass it as an ingredient for light/colour/room continuity only, and specify the new camera angle).
+- **Recurring places get an environment sheet pair** (main + reverse made from it, `../sheets/place-sheet.md`, `../sheets/reverse-sheet.md`) when characters are in two or more shots there; a place seen once is described in its still prompt. Every still passes the sheet for its `facing`, and the characters' sheets.
+- **Previous still for continuity:** when a shot continues the one before it (same room a beat later), pass that approved still too, worded as continuity only with the new camera named (`prior=` in the spec).
 - **Continuous shots are chained edits:** When two consecutive shots show the exact same moment/table/props (e.g., picking up a glass and drinking), edit the first approved still rather than generating fresh from sheets so props don't vanish or morph. Check both stills side by side.
 
 ## 2. Visual Direction
@@ -24,9 +25,9 @@ Use `../sheets/` + JSON/structured prompt fields (`prompt_type: real_world_still
 - State camera height, focal length feel (e.g., candid 35mm handheld phone or natural documentary lens — never name camera gear in clip prompts), foreground/midground/background, exact light source, eyeline, and hand/prop counts.
 - **Other brands' products:** Give competing products believable colored fictional labels — never plain blank white bottles.
 
-## 4. Clip Prompt Template (Flow Omni, 4/6/8/10 s)
+## 4. Clip Prompt Template (Flow Omni, 3–15 s on 1.2; 4/6/8/10 s on 1.1)
 
-Pass the approved still as `@image1` (reference image by default). Add a character/product sheet ONLY if a face is hidden/turns, someone enters, or printed product text moves.
+`prompts.py clips` writes these from the spec: `@image1` the approved still (its middle moment), then the environment sheet for its `facing` and the sheets of the people and product in it. Length is the slot + ~2 s (speech: the line + 2.5 s at least).
 
 ```text
 Vertical 9:16 real-world shot, matching @image1.

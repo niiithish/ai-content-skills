@@ -19,8 +19,13 @@ Run from anywhere; it works on the video folder that contains this scripts/ fold
   make.py reuse 4 /path/clip.mp4       an approved still or clip from another video becomes shot 4's next version
   make.py review stills|clips|finals [shots]
                                        contact sheets in review/ (one image per page)
-  make.py animatic                     edit/animatic.mp4: clips where they exist,
-                                       stills elsewhere, over voiceover/recording.* if present
+  make.py animatic [--trim S] [--lead S]
+                                       edit/animatic.mp4: every shot held for its PLAN.md slot (clips
+                                       where they exist, from --lead s in, stills elsewhere) over the song
+                                       take or voiceover/recording.*, both from --trim s
+  make.py speech [shots]               talking/singing clips: transcribe each newest clip, compare with
+                                       the quoted line in its prompt, report dropped/repeated words and
+                                       the in-point where the line starts
   make.py handoff                      edit/clips/01-....mp4 in story order for the editor
   make.py sync                         refresh scenes/all and clips/all
 
@@ -175,10 +180,13 @@ def expand(jobs):
     return run
 
 
-def check_inputs(jobs):
+def check_inputs(jobs, dry=False):
     missing = sorted({p for j in jobs for p in [j["prompt_file"], *j["ingredient"]] if not Path(p).is_file()})
     if missing:
-        die("missing files:\n  " + "\n  ".join(missing))
+        if dry:
+            print("note: missing files (would fail a real run):\n  " + "\n  ".join(missing))
+        else:
+            die("missing files:\n  " + "\n  ".join(missing))
 
 
 def split_ready(run):
@@ -295,7 +303,7 @@ def cmd_generate(kind, args):
         die(f"{manifest_path(kind).relative_to(VIDEO)} has no jobs")
     run = expand(jobs)
     ready, waiting = split_ready(run)
-    check_inputs(ready)
+    check_inputs(ready, args.dry_run)
     failed = {}
     if ready:
         failed = run_batch(ready, kind, args.dry_run)
@@ -366,7 +374,7 @@ def cmd_finals(args):
         })
     hd = [Path(f["output"]).with_name(Path(f["output"]).stem + "-1080p.mp4") for f in finals]
     finals = [f for f, h in zip(finals, hd) if not (Path(f["output"]).is_file() and h.is_file())]
-    check_inputs(finals)
+    check_inputs(finals, args.dry_run)
     print(f"{len(finals)} 1080p clips to make, {len(hd) - len(finals)} already there")
     finals and run_batch(finals, "finals", args.dry_run)
     args.dry_run or report(hd)
@@ -678,16 +686,32 @@ def review_sheets(kind, jobs, out_dir, tmp):
 
 def real_voiceover():
     vo = VIDEO / "voiceover"
-    return next((p for ext in ("wav", "mp3", "m4a", "aac") for p in [vo / f"recording.{ext}"] if p.is_file()), None)
+    found = [p for ext in ("wav", "mp3", "m4a", "aac") for p in [vo / f"recording.{ext}"] if p.is_file()]
+    if found:
+        return found[0]
+    takes = VIDEO / "song" / "takes"
+    return next((takes / f"hook-1.{e}" for e in ("mp3", "wav", "m4a", "aac") if (takes / f"hook-1.{e}").is_file()), None)
 
 
-def encode_segment(src, seconds, label, dest, still):
+def encode_segment(src, seconds, label, dest, still, lead=0.0):
     vf = "scale=540:960:force_original_aspect_ratio=decrease,pad=540:960:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p"
     if FONT:
         vf += f",drawtext=fontfile='{FONT}':text='{label}':x=16:y=16:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.5:boxborderw=8"
-    inp = ["-loop", "1", "-t", f"{seconds}", "-i", str(src)] if still else ["-i", str(src)]
+    if not still:  # a clip shorter than its slot holds its last frame (and says so in the table): never slowed
+        vf += f",tpad=stop_mode=clone:stop_duration={seconds}"
+    inp = ["-loop", "1", "-t", f"{seconds}", "-i", str(src)] if still else ["-ss", f"{lead}", "-i", str(src), "-t", f"{seconds}"]
     subprocess.run(["ffmpeg", "-y", "-v", "error", *inp, "-vf", vf, "-an", "-c:v", "libx264", "-preset", "veryfast", str(dest)],
                    check=True)
+
+
+def plan_slots():
+    """{shot: (start, end)} from PLAN.md's Time column, in song/voiceover time."""
+    p = VIDEO / "PLAN.md"
+    out = {}
+    for l in (p.read_text().splitlines() if p.is_file() else []):
+        if m := re.match(r"^\|\s*(\d+[a-z]?)\s*\|\s*([\d.]+)\s*[–-]\s*([\d.]+)\s*s\s*\|", l):
+            out[m[1]] = (float(m[2]), float(m[3]))
+    return out
 
 
 def shot_list_lengths():
@@ -710,28 +734,51 @@ def cmd_animatic(args):
     edit.mkdir(exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=".animatic-", dir=edit))
     try:
-        animatic(clip_len, edit, tmp)
+        animatic(clip_len, edit, tmp, args.trim, args.lead)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def animatic(clip_len, edit, tmp):
+def animatic(clip_len, edit, tmp, trim=0.0, lead=0.5):
+    """Each shot fills its PLAN.md slot (start to the next shot's start), so picture and song stay in step; a shot
+    with no PLAN time gets its clip length or 4 s. Clips start `lead` s in (Flow's lead-in) and hold their last frame
+    if short; the table flags them, because a short clip must be remade longer, not slowed."""
+    slots = plan_slots()
+    made = story_order()
+    if slots:  # PLAN.md times rule: song order, and shots the plan doesn't time (other hooks' openers) stay out
+        order = sorted((s for s in made if s in slots), key=lambda s: slots[s][0])
+        left = [s for s in made if s not in slots]
+        if left:
+            print(f"not in PLAN.md's times, left out: {' '.join(left)}")
+    else:
+        order = made
     segs, total, lines = [], 0.0, []
-    for s in story_order():
+    for i, s in enumerate(order):
         clip, still = newest_in_all("clips", s), newest_in_all("stills", s)
+        if slots:
+            # use the shot's own PLAN end if the next made shot isn't adjacent in PLAN (avoids stretching across unmade gaps)
+            nxt = slots[order[i + 1]][0] if i + 1 < len(order) else slots[s][1]
+            end = nxt if abs(nxt - slots[s][1]) <= 0.5 else slots[s][1]
+            dur = max(end - trim - total, 1 / 30)  # runs to the next shot's start: picture can't drift off the song
+        else:
+            dur = float(clip_len.get(s, 4))
+        note = ""
         if clip:
-            dur = ffprobe_duration(clip)
+            have = ffprobe_duration(clip) - lead
+            note = f"  SHORT by {dur - have:.1f}s: remake longer" if have < dur - 0.05 else ""
             src, is_still, what = clip, False, clip.name
         elif still:
-            dur = float(clip_len.get(s, 4))
             src, is_still, what = still, True, still.name
         else:
-            lines.append(f"  {s:>4}  (nothing yet, skipped)")
-            continue
+            src, is_still, what = None, True, "(nothing yet: black)"
         seg = tmp / f"{len(segs):03d}.mp4"
-        encode_segment(src, dur, s, seg, is_still)
+        if src:
+            encode_segment(src, dur, s, seg, is_still, lead)
+        else:
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"color=black:s=540x960:r=30:d={dur}",
+                            "-pix_fmt", "yuv420p", "-c:v", "libx264", str(seg)], check=True)
         segs.append(seg)
-        lines.append(f"  {s:>4}  {total:6.1f}s  {dur:4.1f}s  {what}")
+        lines.append(f"  {s:>4}  {total:6.1f}s  {dur:4.1f}s  {what}{note}")
         total += dur
     if not segs:
         die("no stills or clips yet")
@@ -739,10 +786,49 @@ def animatic(clip_len, edit, tmp):
     vo = real_voiceover() or next((p for p in [VIDEO / "voiceover" / "scratch.wav"] if p.is_file()), None)
     dest = edit / "animatic.mp4"
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(tmp / "list.txt")]
-    cmd += ["-i", str(vo), "-map", "0:v", "-map", "1:a", "-c:a", "aac"] if vo else []
+    cmd += ["-ss", f"{trim}", "-i", str(vo), "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-shortest"] if vo else []
     subprocess.run(cmd + ["-c:v", "copy", str(dest)], check=True)
     print("\n".join(lines))
-    print(f"\n{dest}\npicture {total:.1f}s" + (f" · voiceover {ffprobe_duration(vo):.1f}s ({vo.name})" if vo else " · no voiceover/recording.* yet"))
+    print(f"\n{dest}\npicture {total:.1f}s" + (f" · audio {vo.name} from {trim:.2f}s" if vo else " · no voiceover/recording.* or song take yet"))
+
+
+def cmd_speech(args):
+    """Transcribe each talking clip and check its quoted line came out whole, once, and where it starts."""
+    tr = shutil.which("transcribe")
+    if not tr:
+        die("needs the transcribe skill's `transcribe` command")
+    rows = []
+    for j in select(load_jobs("clips"), args.shots):
+        text = Path(j["prompt_file"]).read_text() if Path(j["prompt_file"]).is_file() else ""
+        m = re.search(r"(?:says|sings|saying)[^\"]{0,60}:\s*\"([^\"]+)\"", text)
+        if not m:
+            continue
+        out = Path(j["output"])
+        hd = out.parent / "final" / f"{out.stem}-1080p.mp4"
+        media = hd if hd.is_file() else out if out.is_file() else None
+        if not media:
+            rows.append(f"  {shot(j):>5}  not made yet")
+            continue
+        tmp = Path(tempfile.mkdtemp(prefix="speech-"))
+        try:
+            subprocess.run([tr, str(media), "--out-dir", str(tmp)], capture_output=True, check=True)
+            heard = json.loads((tmp / f"{media.stem}.words.json").read_text())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        norm = lambda w: re.sub(r"[^a-z0-9]", "", w.lower())
+        want = [norm(w) for w in m[1].split() if norm(w)]
+        got = [norm(w["word"]) for w in heard if norm(w["word"])]
+        missing = [w for w in want if w not in got]
+        repeats = sorted({w for w in got if got.count(w) > want.count(w) and w in want})
+        start = heard[0]["start"] if heard else None
+        end = heard[-1]["end"] if heard else None
+        dur = ffprobe_duration(media)
+        verdict = "ok" if not missing and not repeats and end and end < dur - 0.3 else "CHECK"
+        rows.append(f"  {shot(j):>5}  {verdict:5}  line {start if start is not None else 0:.2f}-{end or 0:.2f}s of {dur:.1f}s"
+                    + (f"  missing: {' '.join(missing)}" if missing else "") + (f"  repeated: {' '.join(repeats)}" if repeats else "")
+                    + ("  cut off at the end: remake longer" if end and end >= dur - 0.3 else "")
+                    + (f"  -> in-point {max(0, start - 0.15):.2f}s" if start is not None else ""))
+    print("\n".join(rows) if rows else "no clip prompt quotes a spoken or sung line")
 
 
 def cmd_handoff(args):
@@ -781,6 +867,12 @@ def cmd_status(args):
         for p in bad[:12]:
             print(f"  {p.relative_to(VIDEO)}")
         print("  ..." if len(bad) > 12 else "")
+    envs = [d for root in (VIDEO / "assets" / "environments", VIDEO.parent / "assets" / "environments") if root.is_dir()
+            for d in sorted(root.iterdir()) if d.is_dir() and not d.name.endswith("-reverse")]
+    lonely = [d.name for d in envs if not (d.parent / f"{d.name}-reverse").is_dir() and any(d.glob("*.jpg"))]
+    if lonely:
+        print(f"environment sheets without a reverse sheet (make <name>-reverse from the main sheet, "
+              f"references/sheets/reverse-sheet.md): {', '.join(lonely)}\n")
     if not story_order():
         die("no jobs yet: add them to scenes/stills-batch.json")
     print(f"{'shot':>5}  {'still':<22}{'clip':<22}final")
@@ -839,7 +931,12 @@ def main():
     p = sub.add_parser("review")
     p.add_argument("kind", choices=["stills", "compare", "clips", "finals"])
     p.add_argument("shots", nargs="*")
-    for name in ("animatic", "handoff", "sync", "status"):
+    p = sub.add_parser("animatic")
+    p.add_argument("--trim", type=float, default=0.0, help="seconds cut off the song/voiceover head in the edit")
+    p.add_argument("--lead", type=float, default=0.5, help="seconds of Flow lead-in skipped at each clip's start")
+    p = sub.add_parser("speech")
+    p.add_argument("shots", nargs="*")
+    for name in ("handoff", "sync", "status"):
         sub.add_parser(name)
     args = ap.parse_args()
     {
@@ -852,6 +949,7 @@ def main():
         "reuse": lambda: cmd_reuse(args),
         "review": lambda: cmd_review(args),
         "animatic": lambda: cmd_animatic(args),
+        "speech": lambda: cmd_speech(args),
         "handoff": lambda: cmd_handoff(args),
         "sync": lambda: sync(),
         "status": lambda: cmd_status(args),

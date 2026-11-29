@@ -1,6 +1,6 @@
 # Product sheet
 
-The layout every style uses for a multi-view product or prop reference sheet. In a video, only the client's product gets one (`video-plan` step 7), made from its real photos with `make.py sheet ... --ref`, never from a description. It is written for photoreal; the style skill's `references/product.md` says what changes.
+The layout every style uses for a multi-view product or prop reference sheet. In a video, only the client's product gets one (`video-plan` step 5), made from its real photos with `make.py sheet ... --ref`, never from a description.
 
 Write one JSON object in the structure of [product-blueprint.md](product-blueprint.md). Emit parseable JSON with double-quoted keys and strings; no comments, markdown inside the object, trailing commas, or unresolved placeholders. Omit irrelevant fields instead of filling them with guesses. Keep `final_generation_instruction` consistent with the structured fields.
 

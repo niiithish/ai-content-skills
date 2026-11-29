@@ -15,7 +15,7 @@ Never rely on the word "claymation" alone — it produces smooth toy-like CGI. D
 
 Use the shared layouts in `../sheets/` adapted for clay:
 - **Characters & Creatures:** Three-panel sheet as a hand-sculpted plasticine puppet. For repeating inside-world helper creatures, make one sheet of one creature and state the count in stills.
-- **Places:** Sheet for each recurring miniature set. Note: for tight macro/pillow close-ups filled by one surface, **omit the room look-still** so background lamps don't leak into the edges.
+- **Places:** Sheet for each recurring miniature set, always with its reverse (`../sheets/reverse-sheet.md`) so shots looking back don't invent the other wall; stills pick main/reverse by `facing` in `spec/shots.py` (`prompts.py`, as in `pixar-3d.md` §1). Note: for tight macro/pillow close-ups filled by one surface, **omit the room look-still** so background lamps don't leak into the edges.
 - **Clay Product Sheet:** Make from the client's real product photo (`make.py sheet ... --ref <photo>`). Keep the exact silhouette, cap, and label wording, transformed into hand-rolled matte clay with deep thumbprints, slightly uneven walls, and painted front-only print (no glossy wraparound plastic).
 
 ## 3. Still & Clip Rules
@@ -25,7 +25,9 @@ Use the shared layouts in `../sheets/` adapted for clay:
 - **No-character shots:** Keep framing locked (or imperceptible push-in), state `"nothing enters or leaves the frame"`, and move only one small element (flame, dust motes, one layer rising). Never tilt or pan outside the still.
 - **Pain indicators:** Never write "red glow on jaw/cheeks" (reads as blush). Use hands holding the painful spot plus sculpted zig-zag pain marks; negate `"red on cheeks like blush"`.
 
-## 4. Clip Prompt Template (Flow Omni, 4 or 6 s)
+## 4. Clip Prompt Template (Flow Omni, 3–15 s)
+
+`prompts.py clips` writes this from `spec/shots.py` (`STYLE = "claymation"`). Length is the PLAN slot plus about 2 s, never slowed in the edit. References: the approved still as @image1, then the same environment sheet(s) the still used and the sheets of characters in frame (they keep faces and the set from drifting when someone turns or the camera moves).
 
 ```text
 [N]-second vertical 9:16 stop-motion claymation clip, one continuous shot with no cuts. @image1 is the reference and source of truth: the same hand-sculpted clay characters, faces, costumes, miniature set, props, colours and warm light. Do not add any character, object or prop not in @image1. Printed text on labels and signs stays exactly as in @image1. No reference sheets, panels or grey backgrounds ever appear.

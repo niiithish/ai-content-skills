@@ -7,7 +7,8 @@ Long video production sessions regularly compact context multiple times. Without
 1. **Read `PROJECT_STATE.json` at session start and immediately after any compaction.**
 2. **Update it at every gate** (plan approval, sheet approval, still approval, clip approval, engine switch, or new user rule).
 3. **Never regenerate any shot ID listed in `approved_stills` or `approved_clips`** unless the user explicitly names that shot for a redo.
-4. **Keep `engines` configurable, not hardcoded.** Flow is the primary engine; Seedream 5.5 (1K) via `elevenlabs-creative` is currently strong for realistic human character sheets, and Google's upcoming Flow image model is expected to beat Seedream 5.5 — update `engines.sheets_human` in `PROJECT_STATE.json` when the user switches defaults.
+4. **Record what timing depends on:** `song.song_trim` (seconds cut off a sung take's head, so edit time = PLAN time − trim) and each place's sheet pair under `environments`.
+5. **Keep `engines` configurable, not hardcoded.** Flow is the primary engine; Seedream 5.5 (1K) via `elevenlabs-creative` is currently strong for realistic human character sheets, and Google's upcoming Flow image model is expected to beat Seedream 5.5 — update `engines.sheets_human` in `PROJECT_STATE.json` when the user switches defaults.
 
 ## Schema
 
@@ -34,11 +35,14 @@ Long video production sessions regularly compact context multiple times. Without
     "target_demographics": "e.g., white British woman mid-40s (explicitly locked with user)",
     "before_after_arc": "e.g., dull tired skin & light eye bags in shots 1-24; bright glowing skin in shots 25-60"
   },
+  "environments": {"hallway": ["../assets/environments/hallway/hallway-v1.jpg", "../assets/environments/hallway-reverse/hallway-reverse-v2.jpg"]},
+  "song": {"takes": {"hook-1": "song/takes/hook-1.mp3", "hook-2": "song/takes/hook-2.mp3"}, "song_trim": 1.367},
   "locked_rules": [
     "Direct 1080p clips by default (360p draft only if --draft requested)",
     "Concurrency 10-12 default (never 1-at-a-time unless chaining from previous shot)",
     "From-scratch regeneration only (never feed a broken still/clip back as ref)",
-    "Reference-image mode by default (never start-frame unless explicitly requested)"
+    "Reference images by default: every still gets its environment sheet(s) + character sheets; every clip gets the still + angle-matched environment sheet + character sheets",
+    "Clips never slowed down: a clip shorter than its slot is remade longer"
   ],
   "approved_stills": ["1a", "1b"],
   "approved_clips": ["1a", "1b"],

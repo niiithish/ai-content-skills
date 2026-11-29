@@ -11,7 +11,7 @@ The #1 user complaint on medical CGI is **"random BS that doesn't match the voic
   - *"rebuilds collagen fibers"* → taut, interwoven amber-gold fibers thickening and tightening cleanly — never snapping and randomly rejoining.
   - *"supports the gut barrier"* → tightly sealed peach-coral intestinal villi walls with gentle drifting beneficial microbes inside the lumen.
 - **No floating islands or falling-off-the-edge slabs** unless the plan explicitly asks for a 3D cross-section block. Even on a cross-section, keep all droplets/particles **contained strictly on the top surface or inside the layers** — explicitly negate `"liquid or particles spilling off the edges, floating island in empty void"`.
-- **No accidental gore or clinical textbook ugliness:** Clean, premium luxury skincare/supplement CGI — warm translucent peach/coral tissue, amber-gold droplets, soft subsurface scattering, clean shallow macro DOF. Never blood, gore, slime, or neon sci-fi lasers unless the client reference demands it.
+- **No accidental gore, clinical ugliness, or blue glass bodies:** Clean, premium luxury skincare/supplement CGI — warm translucent peach/coral tissue, amber-gold droplets, soft subsurface scattering, clean shallow macro DOF. Never blood, gore, slime, neon sci-fi lasers, or semi-transparent blue glass/x-ray whole human bodies (to show an internal area on a person, show the real person with a soft localized overlay instead).
 
 ## 2. Visual Direction & Palette
 
