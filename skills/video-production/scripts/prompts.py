@@ -22,11 +22,14 @@ Rules this script enforces, because breaking them cost the most retries on past 
 - risky actions (doors, calendars, left hands, hand-offs...) are flagged with a safer staging (risks.py).
 """
 import argparse
+import bisect
+import difflib
 import json
 import math
 import os
 import re
 import runpy
+import statistics
 import sys
 from pathlib import Path
 
@@ -111,6 +114,63 @@ def plan_rows():
             if m:
                 out.append((m[1], float(m[2]), float(m[3]), m[4].strip()))
     return out
+
+
+def _take_words(path):
+    raw = json.loads(path.read_text())
+    raw = raw["words"] if isinstance(raw, dict) else raw
+    return [(re.sub(r"[^a-z0-9']", "", (x.get("word") or x.get("text") or "").lower()), float(x["start"])) for x in raw]
+
+
+def _word_mapper(w1, w2):
+    """Piecewise-linear map from hook-1 word times to another take's word times (stdlib only)."""
+    sm = difflib.SequenceMatcher(None, [x[0] for x in w1], [x[0] for x in w2], autojunk=False)
+    pts = [(w1[m.a + k][1], w2[m.b + k][1]) for m in sm.get_matching_blocks() for k in range(m.size)]
+    if len(pts) < 10:
+        return None
+    offs = [q - p for p, q in pts]
+    pts = [p for i, p in enumerate(pts) if abs(offs[i] - statistics.median(offs[max(0, i - 4):i + 5])) < 0.35]
+    if len(pts) < 5:
+        return None
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    def f(t):
+        if t <= xs[0]:
+            return t + (ys[0] - xs[0])
+        if t >= xs[-1]:
+            return t + (ys[-1] - xs[-1])
+        i = bisect.bisect_right(xs, t) - 1
+        x0, x1, y0, y1 = xs[i], xs[i + 1], ys[i], ys[i + 1]
+        return y0 + (y1 - y0) * (t - x0) / (x1 - x0) if x1 > x0 else y0
+    return f
+
+
+def hook_max_times():
+    """Return ({shot: max_slot_s}, {shot: driving_take}) across hook-1 and any hook-2/3 words.json takes."""
+    rows = plan_rows()
+    times = {r[0]: r[2] - r[1] for r in rows}
+    driver = {}
+    takes_dir = VIDEO / "song" / "takes"
+    h1 = takes_dir / "hook-1.words.json"
+    if not h1.is_file():
+        return times, driver
+    others = sorted(p for p in takes_dir.glob("hook-*.words.json") if p.name != "hook-1.words.json")
+    if not others:
+        return times, driver
+    w1 = _take_words(h1)
+    for op in others:
+        f = _word_mapper(w1, _take_words(op))
+        if not f:
+            continue
+        tname = op.name.replace(".words.json", "")
+        for shot, a, b, _ in rows:
+            if not re.fullmatch(r"\d+[a-z]?", shot):
+                continue
+            dur = f(b) - f(a)
+            if 0.2 < dur < 20.0 and dur > times[shot] + 0.05:
+                times[shot] = dur
+                driver[shot] = tname
+    return times, driver
 
 
 # ---- shot ids and paths ---------------------------------------------------------------------------------------
@@ -368,7 +428,7 @@ def cmd_stills(spec, only, force):
 
 def cmd_clips(spec, only, force, dry=False):
     stills, clips = newest(spec["STILLS"]), newest(spec["CLIPS"])
-    times = {r[0]: r[2] - r[1] for r in plan_rows()}
+    times, driver = hook_max_times()
     jobs, msgs, total, table = [], [], 0, []
     base = VIDEO / "clips"
     for shot, row in story_sort(spec, clips.items()):
@@ -384,7 +444,8 @@ def cmd_clips(spec, only, force, dry=False):
                      "output": rel(out, base)})
         if not only or shot in only or s in only:
             total += credits(d)
-            table.append(f"  {shot:>5}  slot {slot:4.1f}s  needs {need:4.1f}s  ->  {d:2d}s  {credits(d):3d} cr" + ("  (speaks)" if row.get("says") else ""))
+            drv = f" (max {driver[shot]})" if shot in driver else ""
+            table.append(f"  {shot:>5}  slot {slot:4.1f}s{drv}  needs {need:4.1f}s  ->  {d:2d}s  {credits(d):3d} cr" + ("  (speaks)" if row.get("says") else ""))
     if dry:
         print("\n".join(table) + f"\n{len(table)} clips, about {total} credits at 720p (1080p upsample is free)")
         return
@@ -433,7 +494,7 @@ def cmd_lint(spec):
             warns.append(f"{where}: {rid} '{w}' -> {fix}")
         if row.get("facing", "main") not in ("main", "reverse", "both"):
             errs.append(f"{where}: facing must be main, reverse or both")
-    times = {r[0]: r[2] - r[1] for r in plan_rows()}
+    times, _ = hook_max_times()
     merged = {m for r in clips.values() for m in r.get("merge", [])}
     for shot, row in clips.items():
         where = f"clip {shot} v{row['v']}"

@@ -10,9 +10,9 @@ A sung video sales letter (1–5 min) over any visual style (load `pixar-3d.md`,
 4. **Before/after arc** locked in `PROJECT_STATE.json` before any still, so the picture follows the product logic.
 5. **Check:** `python3 <skill-dir>/scripts/song.py lyrics video-N/song/lyrics-hook-1.txt --video video-N` flags lines too long or short for a shot and writes the lead lines to `voiceover/script.md`.
 
-## 2. Suno: one main take, hook variants by Edit lyrics
+## 2. Suno: one main take, hook variants by Edit lyrics (or fresh take fallback)
 
-Hook 1 is the main song. When the brief asks for multiple hooks, Hooks 2 and 3 are the same song with a different opening, made in Suno with **Edit → Edit lyrics (replace section) on the hook lines only**, so the body is sung the same way and the edit can be cloned (skip if the brief asks for 1 hook only).
+Hook 1 is the main song. When the brief asks for multiple hooks, first try making Hooks 2 and 3 in Suno with **Edit → Edit lyrics (replace section) on the hook lines only**, so the body is sung the same way and the edit can be cloned (skip if the brief asks for 1 hook only). **Fallback:** Suno's Edit lyrics feature is sometimes buggy (garbles words or messes up the vocal); if it fails after a couple of tries, generate a fresh full-song take for that hook using the full lyrics with the swapped opening — `fc_hooks.py clone` still aligns the body by word timestamps.
 
 Give the user, in this order, each in its own fenced copy box (and save them in `video-N/song/`):
 
@@ -21,9 +21,11 @@ Give the user, in this order, each in its own fenced copy box (and save them in 
    theatrical pop-rock, Broadway storytelling, 104 BPM, expressive mature female vocal, conversational talk-singing verses, belted choruses, driving piano, strings, punchy drums, vocals at 00:00, tight ending
    ```
 2. **Hook 1 lyrics, the whole song** (`lyrics-hook-1.txt`): plain `[Verse]`, `[Chorus]`, `[Outro]`, `[End]` tags only; no `{music cues}` or `(backing answers)`; spell the brand name phonetically if Suno mispronounces it.
-3. **Then, once hook 1 is chosen: only the hook 2 and hook 3 opening lines** (`lyrics-hook-2.txt`, `lyrics-hook-3.txt`), each labelled with the hook-1 lines it replaces. Never re-send the whole song for them.
+3. **Then, once hook 1 is chosen: only the hook 2 and hook 3 opening lines** (`lyrics-hook-2.txt`, `lyrics-hook-3.txt`), each labelled with the hook-1 lines it replaces (only send full lyrics for hook 2/3 if Suno's Edit lyrics bugs out and you fall back to a fresh generation).
 
 Save the chosen takes as `video-N/song/takes/hook-1.mp3` (or `.wav`; and `hook-2.*`, `hook-3.*`). Check the take's total runtime against the brief's target duration before timing shots — if it runs far over target, flag it before planning.
+
+**Size shared body clips to the longest hook (`max(H1, H2, H3)`):** transcribe all locked takes (`transcribe --vocals`) before generating clips. When `hook-2.words.json` / `hook-3.words.json` are present in `song/takes/`, `prompts.py` automatically aligns every body shot across all hooks and sizes each clip from `max(slot_H1, slot_H2, slot_H3) + 2 s`, so a shot that needs 4 s in H1/H3 and 6 s in H2 is generated at 6 s once and reused cleanly across all three hooks without remakes or slow-downs.
 
 ## 3. Check the take before planning on it
 
