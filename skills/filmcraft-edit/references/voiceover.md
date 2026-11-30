@@ -24,7 +24,7 @@ Clip sound is muted on all video tracks — A1 is the only voice/song audio.
    - Start-to-end-state clips: speed up to play whole inside the slot so the end state is seen.
    - Standard clips longer than slot: trim out-point to slot length.
    - Clips shorter than slot: **never slow them down**, not even slightly (user rule). Slide the in-point earlier, pair with a second complementary shot, or list it for a longer remake (`make.py animatic` prints `SHORT by Xs`).
-   - Talking/singing clips: set the in-point so the mouth moves on the voice's word (`make.py speech <shot>` prints where the line starts in the clip).
+   - Talking/singing clips: set the in-point so the mouth moves on the voice's word (`make.py speech <shot>` prints where the line starts in the clip). Keep talking/dialogue lines as **smooth single takes** — avoid 2–3 rapid jump-cuts inside one spoken line.
 5. **Snap cuts onto first words.** Run `fc_captions.py plan` to flag cuts off their spoken phrase, then roll cuts onto the exact first frame of each phrase.
 6. **Captions:**
    - For **voiceover ads**: standard `captions-filmcraft` workflow (`words`, `plan`, `build`, `check`).

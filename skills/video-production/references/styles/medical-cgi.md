@@ -21,21 +21,16 @@ The #1 user complaint on medical CGI is **"random BS that doesn't match the voic
   - *Solution state:* warm hydrated peach-pink, rich amber/gold active liquid, plump dense tissue, brighter clean backlight.
 - **Keep each shot distinct:** When a video has 4+ consecutive internal CGI shots, vary camera scale (wide lumen → macro barrier surface → extreme close-up absorption) and environment angle so the sequence doesn't look like the same shot repeated.
 
-## 3. Clip Prompt Template (Flow Omni, 4 or 6 s)
+## 3. Clips
 
-```text
-[N]-second vertical 9:16 premium 3D medical visualization CGI clip, one continuous shot with no cuts. @image1 is the reference for exact tissue texture, lighting, palette and composition.
+`prompts.py clips` writes the clip prompt from `spec/shots.py` (`STYLE = "medical-cgi"`, or `style="medical-cgi"` on the row inside another style's video): @image1 the approved still for tissue texture, light, palette and composition; the CGI style lock (soft subsurface scattering, no gore, no neon, no textbook arrows); soft organic ambience, no speech or labels (anatomy labels go in FilmCraft). What you write is the clip row:
 
-Action (0–[N] s): [one clear, physically plausible biological motion matching the VO: "0–2 s: ... 2–4 s: ..."]. All droplets and particles stay strictly on or within the tissue layers; nothing spills off the edges, vanishes, or reverses.
+- `action`: one clear, physically plausible biological motion matching the VO, as timed beats ("0–2 s: ... 2–4 s: ..."). Droplets and particles stay on or within the tissue layers; nothing spills off the edges, vanishes or reverses.
+- `cam`: one smooth slow push-in or gentle lateral drift; locked when the shot shows precise absorption.
 
-Camera: [one smooth slow push-in or gentle lateral drift; locked framing if showing precise absorption].
-Style: clean luxury supplement commercial 3D CGI, soft subsurface scattering, translucent organic materials, shallow macro depth of field. No gore, no blood, no neon sci-fi glow, no flat textbook arrows.
-Sound: soft subtle organic ambience only. No speech, no music, no captions, no labels or on-screen text (add anatomy labels in FilmCraft).
-```
+## 4. Optional: Stylized "Inner World" Action Sequence
 
-## 4. Optional: Stylized "Inner World" Action Sequence (3D/Clay Ads ONLY)
-
-Use **ONLY** when the user explicitly requests a playful Pixar/clay inside-the-body mini-action-movie (see `../look/inner-world/`). **Never use for photoreal/medical ads.**
+A playful Pixar/clay inside-the-body mini-action-movie (see `../look/inner-world/`), only when the brief or the user asks for one. It suits 3D, clay and sung ads; in a photoreal or medical ad it is a deliberate style switch, so raise it as an Open question first.
 - Product enters as a hero (e.g., golden softgel flying through a glowing tunnel), fixes the dull problem world into warm white-gold glow.
 - **Generated transitions:** Pass both start still (`@image1`) and arrival world still (`@image2`) in one 8–10 s clip (`"no cut, no fade, no dissolve; one continuous fly-through transition inside the shot"`).
 - Add any HUD/status words (`CLEAR`, `LOCKED`) in `filmcraft-edit`, never in the prompt.

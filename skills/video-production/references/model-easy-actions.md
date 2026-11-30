@@ -37,6 +37,9 @@ Image and video models draw what they have seen thousands of times. An action th
 | Counting (stairs, fingers, people) | Avoid needing an exact count; when it matters, say "exactly N" and keep N small |
 | A character walking toward the camera for long | Follow camera behind or beside at walking pace; the walk ends at a named landmark |
 | Water sports, swimming | A follow camera at water level travelling at her speed |
+| A person and their reflection in one frame (mirror, lift wall, shop window) | Aim straight into a full-length mirror that fills the frame so only the reflection shows; or skip the mirror and frame her face. Negate "second copy of her, camera or phone in the mirror" |
+| A living object (a talking stair, a smiling tub) | Give it its own sheet with the face part of its material (knot eyes, a grain-line mouth), hidden at rest; it talks only in a close-up of its own, and the face appears by those features moving, never by growing out of the object |
+| Two people in bed, a child half-dressed | Flow's safety filter blocks these: sitting on the edge of the bed, one person in frame, children fully dressed; route a must-have shot to the ElevenLabs fallback only after the user approves the credits |
 
 ## Before you send a clip
 

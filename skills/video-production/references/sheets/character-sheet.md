@@ -1,6 +1,6 @@
 # Character sheet
 
-The layout every style uses for a character reference sheet: wardrobe (front + back) and face identity for every later still and clip. It is written for photoreal, the default; the style skill's `references/characters.md` says what changes (render, material, scale).
+The layout every style uses for a character reference sheet: wardrobe (front + back) and face identity for every later still and clip. It is written for photoreal, the default; the style module (`../styles/<style>.md`) says what changes (render, material, scale).
 
 Write one JSON object in the structure of [character-blueprint.md](character-blueprint.md). Emit parseable JSON with double-quoted keys and strings; no comments, markdown inside the object, trailing commas, or unresolved placeholders. Omit irrelevant fields instead of filling them with guesses. Keep `final_generation_instruction` consistent with the structured fields. A required smile variant is a second, separate JSON object.
 

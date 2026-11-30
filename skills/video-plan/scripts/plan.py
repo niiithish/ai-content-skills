@@ -116,6 +116,10 @@ def cmd_init(args):
     moved = tidy(video, video / "brief", video / "reference-video") if video.exists() else []
     if moved:
         print("moved loose files into place:\n  " + "\n  ".join(moved))
+    if video != root and root.is_dir():  # the client's top folder is only reported: it may hold other videos' files
+        top = [f.name for f in sorted(root.iterdir()) if f.is_file() and not f.name.startswith(".") and f.name not in KEEP]
+        if top:
+            print("in the client folder, not moved (read them; move this video's into brief/):\n  " + "\n  ".join(top))
     for d in ((video / "brief") if (video / "brief").exists() else (root / "brief"), video / "voiceover"):
         d.mkdir(parents=True, exist_ok=True)
     plan = video / "PLAN.md"
@@ -239,11 +243,28 @@ def heard_times(audio, lines):
     sm = difflib.SequenceMatcher(None, [s[1] for s in script], [h[0] for h in heard], autojunk=False)
     for a, b, n in sm.get_matching_blocks():
         for k in range(n):
-            matched[a + k] = heard[b + k][1:]
-    timings = []
+            matched[a + k] = b + k  # script token -> heard token
+    # A line's first or last words can miss the ASR (brand names, numbers): step out from the nearest matched
+    # word by the count of unmatched words, never into the neighbouring line, so a cut never lands mid-line.
+    timings, prev_end = [], -1
     for i in range(len(lines)):
-        ts = [matched[k] for k, (li, _) in enumerate(script) if li == i and k in matched]
-        timings.append((min(s for s, _ in ts), max(e for _, e in ts)) if ts else None)
+        ks = [k for k, (li, _) in enumerate(script) if li == i]
+        hit = [k for k in ks if k in matched]
+        if not hit:
+            timings.append(None)
+            continue
+        first, last = hit[0], hit[-1]
+        h0 = max(matched[first] - (first - ks[0]), prev_end + 1, 0)
+        nxt = next((matched[k] for k in range(ks[-1] + 1, len(script)) if k in matched), len(heard))
+        h1 = min(matched[last] + (ks[-1] - last), nxt - 1, len(heard) - 1)
+        h0 = min(h0, matched[first])
+        h1 = max(h1, matched[last])
+        start = heard[h0][1]
+        missing = (first - ks[0]) - (matched[first] - h0)  # leading words the ASR never wrote down
+        if missing > 0:  # ~0.3 s a word, back into the pause before, never before the last line ended
+            start = max(start - 0.3 * missing, heard[prev_end][2] + 0.05 if prev_end >= 0 else 0.0)
+        timings.append((round(start, 2), heard[h1][2]))
+        prev_end = h1
     return timings, src_note
 
 
@@ -443,10 +464,12 @@ def summary(md, video):
 
 
 RISKS = SKILL.parent / "video-production" / "scripts" / "risks.py"
-TALK = re.compile(r"lip-?sync|\b(says|sings|speaks|asks|shouts|whispers|mouths)\b|(?<!label )(?<!pack )(?<!bottle )(?<!pouch )(?<!box )to camera", re.I)
+TALK = re.compile(r"lip-?sync|\b(says|sings|speaks|talks|asks|shouts|whispers|mouths)\b|\bto camera\b[^.;]{0,20}[\"“']", re.I)  # "turns to camera" alone is a look
 FRAMING = re.compile(r"\b(wide|medium|close|close-up|closer|extreme|low|high|top-down|overhead|pov|over-the-shoulder|front-on|"
                      r"side-on|side view|profile|tracking|follow|insert|macro|aerial|from behind|behind|two-shot|full[- ]length|establishing|"
-                     r"shoulder|selfie|view|angle|zoom(ed)?|framing|shot|push-in|pull-out|pull back|locked|cutaway|cross-section)\b", re.I)
+                     r"shoulder|selfie|view|angle|zoom(ed)?|framing|shot|push-in|pull-out|pull back|locked|cutaway|cross-section|reverse|tilt|crane|"
+                     r"glide|dolly|orbit|pan|handheld|split-screen|montage)\b", re.I)
+SHOT_ID = re.compile(r"[A-Za-z]?\d+[a-z]?")  # 3, 12b, B1a: what make.py, song.py onsets and fc_hooks read
 
 
 def talks(what):
@@ -475,12 +498,16 @@ def cmd_lint(args):
         die("no shot table with Time cells like '0.0 – 3.2 s' in PLAN.md")
     notes = []
     say = lambda shot, msg: notes.append(f"  {shot:>5}  {msg}")
+    for r in rows:
+        if not SHOT_ID.fullmatch(r[0]):
+            say(r[0], "shot id the scripts can't read: use 3, 12b, or B1a for a hook-2/3 opener")
     # the hook: the first seconds decide whether anyone watches the rest
     s0, a, b, vo, what = rows[0]
     if b - a > 3.5:
         say(s0, f"opening shot holds {b - a:.1f} s: the first image should change by ~3 s (split it, or cut on the first sung/spoken word)")
-    if re.search(r"to camera|talking head|introduces (her|him)self", what, re.I):
-        say(s0, "opens on someone talking to camera: openers that show the line's problem literally, with motion in the first second, hold better")
+    if re.search(r"(talks?|speaks?|says|sings) to camera|talking head|introduces (her|him)self", what, re.I):
+        say(s0, "opens on someone talking to camera: if the brief asks for it, keep it but give it an action already under way "
+                "in the first second; otherwise show the line's problem literally (put the choice in Open questions)")
     if re.search(r"\b(locked|static)\b", what, re.I) and not re.search(r"push|pull|dolly|track|follow|tilt|pan|zoom|orbit", what, re.I):
         say(s0, "opening shot reads static: give it motion in the first second (a move, or an action already under way)")
     # the model: actions it rarely gets right
@@ -506,15 +533,17 @@ def cmd_lint(args):
     bare = [r[0] for r in rows if not FRAMING.search(r[4][:140])]
     if bare:
         notes.append(f"  no framing in the first words of: {' '.join(bare)} (open with 'Place, framing:', e.g. 'Kitchen, low wide, locked:')")
-    talk = [r[0] for r in rows if talks(r[4])]
-    share = len(talk) / len(rows)
+    body = [r for r in rows if r[0][:1].isdigit()] or rows  # hook-2/3 openers (B1a, C2) are alternatives, not extra shots
+    talk = [r[0] for r in body if talks(r[4])]
+    share = len(talk) / len(body)
     is_song = bool(song_take(video) or (video / "song").is_dir())
-    if len(rows) >= 10 and share > 0.2:
-        notes.append(f"  on camera: {len(talk)}/{len(rows)} shots ({share:.0%}) speak or sing; 5-15% hits harder, keep the lines that land a turn")
-    elif is_song and len(rows) >= 15 and not talk:
+    if len(body) >= 10 and share > 0.2:
+        notes.append(f"  on camera: {len(talk)}/{len(body)} shots ({share:.0%}) speak or sing; 5-15% hits harder, keep the lines that land a turn")
+    elif is_song and len(body) >= 15 and not talk:
         notes.append("  on camera: no shot speaks or sings; two or three well-chosen lines (the turn, the payoff) lift a sung ad")
     print("\n".join(notes) if notes else "nothing to check")
-    print(f"\n{len(rows)} shots · {len(notes)} note(s) · on camera {len(talk)} ({share:.0%})")
+    print(f"\n{len(body)} shots" + (f" (+{len(rows) - len(body)} hook openers)" if len(rows) > len(body) else "")
+          + f" · {len(notes)} note(s) · on camera {len(talk)} ({share:.0%})")
 
 
 def cmd_feedback(args):
@@ -523,7 +552,7 @@ def cmd_feedback(args):
     base = video / "brief" if (video / "brief").is_dir() else video.parent / "brief"
     import datetime
     dm = re.search(r"(\d{4}-\d{2}-\d{2})", Path(args.from_file).name) if args.from_file else None
-    day = dm[1] if dm else datetime.date.today().isoformat()
+    day = args.date or (dm[1] if dm else datetime.date.today().isoformat())
     dest = base / "feedback" / day
     n = 2
     while dest.exists() and any(dest.iterdir()):
@@ -597,6 +626,7 @@ def main():
     p = sub.add_parser("feedback")
     p.add_argument("video")
     p.add_argument("--loom", metavar="URL", help="a Loom (or any yt-dlp) link: download, transcribe, frame sheets")
+    p.add_argument("--date", help="the day the client sent it (YYYY-MM-DD); default: a date in the file name, else today")
     p.add_argument("--from", dest="from_file", metavar="FILE", help="read the client's text from FILE instead of stdin")
     args = ap.parse_args()
     {"init": cmd_init, "voiceover": cmd_voiceover, "pdf": cmd_pdf, "lint": cmd_lint, "feedback": cmd_feedback}[args.cmd](args)

@@ -105,8 +105,27 @@ def first_clip(res):
 
 # ---- animatic ---------------------------------------------------------------------------------------------------
 
-def newest_media(video, shot, clips):
-    n = re.match(r"\d+", shot)[0]
+def aliases(video):
+    """ALIAS from the project's spec/shots.py ({"B1a": "56a"}: plan ids make.py can't file), read without running it."""
+    import ast
+    f = video / "spec" / "shots.py"
+    if not f.is_file():
+        return {}
+    for node in ast.parse(f.read_text()).body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "ALIAS" for t in node.targets):
+            try:
+                return ast.literal_eval(node.value)
+            except ValueError:
+                return {}
+    return {}
+
+
+def newest_media(video, shot, clips, alias=None):
+    shot = (alias or {}).get(shot, shot)
+    m = re.match(r"\d+", shot)
+    if not m:  # a plan id like B1a with no ALIAS entry: no media folder to look in
+        return None
+    n = m[0]
     sub = lambda stem: f"{stem}-{n}/{stem}-{shot}" if shot[-1].isalpha() else f"{stem}-{n}"
     ver = lambda p: int(re.search(r"-v(\d+)", p.name)[1])
     if clips:
@@ -127,12 +146,13 @@ def cmd_animatic(a):
     if not rows:
         die("no PLAN.md rows with times (| 1a | 12.6 – 14.4 s | ...)")
     song = take_audio(video, a.take)
+    alias = aliases(video)
     end = fr(probe(song) - a.trim)
     shots, missing = [], []
     for i, (s, t) in enumerate(rows):
         f0 = max(0, fr(t - a.trim))
         f1 = fr(rows[i + 1][1] - a.trim) if i + 1 < len(rows) else end
-        m = newest_media(video, s, a.clips)
+        m = newest_media(video, s, a.clips, alias)
         if not m:
             missing.append(s)
             continue

@@ -65,16 +65,24 @@ STYLES = {  # defaults; a spec can override any key in CLIP_STYLE
         act="Motion: smooth, organic biological movement with gentle buoyancy and clear visual cause-and-effect.",
         render="Soft stylized 3D medical/biological CGI illustration: warm subsurface scattering, tactile organic materials, gentle studio-like internal light, clean depth of field. Never clinical gore, never harsh neon x-ray, never photoreal camera footage.",
         neg=["photoreal live-action", "harsh neon x-ray", "transparent blue glass body", "clinical gore"]),
+    "storybook-2d": dict(  # stills-only by default; clips only for a hero beat the user asks to animate
+        kind="2D hand-inked watercolour storybook animation clip",
+        style="Style: hand-inked storybook illustration exactly as in the images: fine warm ink linework, soft translucent watercolour washes, warm cream paper grain, gentle limited 2D movement. Never 3D, glossy or photoreal.",
+        act="Acting: simple, readable gestures with gentle 2D secondary motion.",
+        render="Hand-inked storybook illustration: fine warm brown-grey ink linework, soft translucent watercolour washes on warm cream textured paper, muted warm palette, simple single-idea composition with breathing room. Never 3D, Pixar, photographic, glossy or vector clip art.",
+        neg=["3D render, Pixar", "photorealistic, photography", "glossy plastic", "vector clip art", "neon gradients"]),
 }
+# live-action formats whose pictures are written in photoreal wording
+STYLE_ALIAS = {"talking-head": "photoreal", "ai-drama": "photoreal", "hybrid-ugc": "photoreal"}
 
 def resolve_style(name, where="STYLE"):
-    if name in STYLES:
-        return STYLES[name]
+    if name in STYLES or name in STYLE_ALIAS:
+        return STYLES[STYLE_ALIAS.get(name, name)]
     if name == "ai-singing":
         die(f"{where}='ai-singing' is a format, not a visual style; set STYLE to 'pixar-3d', 'photoreal', 'claymation' or 'medical-cgi'")
     die(f"{where}={name!r} is unknown; valid styles: {', '.join(STYLES)}")
 HEAD = ("{d}-second vertical 9:16 {kind}. Single continuous shot, no cuts. "
-        "@image1 is the scene still and shows the middle moment of this shot: the same characters, faces, hair, clothes, set, props, colours and light as @image1. "
+        "@image1 is the scene still and shows the middle moment of this shot: the same {same} as @image1. "
         "{refs}Do not add any person, object or prop that is not in the images. Printed text on labels, caps, signs and screens stays exactly as in the images. "
         "Every object stays whole and countable: nothing multiplies, appears from nowhere or vanishes. Objects obey gravity.")
 LIGHT = "Light: as in @image1; it stays where it is, and every face keeps the same lit side and shadow side for the whole shot."
@@ -270,6 +278,10 @@ def still_refs(spec, stills, row):
 
 # ---- stills ----------------------------------------------------------------------------------------------------
 
+def first_sentence(text):
+    return re.split(r"(?<![A-Z][a-z])(?<!\b[A-Z])(?<=[a-z0-9\)\"'”])[.!?](?=\s|$)", text.strip(), maxsplit=1)[0].strip()
+
+
 def build_still(spec, stills, row):
     refs = still_refs(spec, stills, row)
     envs = {r[0] for r in env_refs(spec, row)}
@@ -282,7 +294,7 @@ def build_still(spec, stills, row):
     neg_base = st_def["neg"] if rstyle else (spec["NEG"] or st_def["neg"])
     d = {
         "prompt_type": "scene_still",
-        "objective": f"One frame for a vertical short film: {row['scene'].split('.')[0]}.",
+        "objective": row.get("objective") or f"One frame for a vertical short film: {first_sentence(row['scene'])}.",
         "reference_images_in_order": [r[1] for r in refs],
         "references": references,
         "canvas": {"image_count": 1, "aspect_ratio": "9:16", "orientation": "portrait"},
@@ -383,10 +395,12 @@ def build_clip(spec, stills, times, row):
     sound = row.get("sound") or spec["SOUND"] or (
         "Sound: the voice above and soft ambience only. No music, no score, no narration." if line else
         "Sound: soft ambience of the place and sounds of the visible actions only. Nobody speaks; only wordless sounds like sighs, gasps and laughs. No music, no score, no narration.")
-    head = HEAD.format(d=d, kind=cs["kind"], refs=refs_sentence)
+    people = bool(base.get("chars"))
+    same = "characters, faces, hair, clothes, set, props, colours and light" if people else "set, objects, props, colours and light"
+    head = HEAD.format(d=d, kind=cs["kind"], refs=refs_sentence, same=same)
     talk_part = f" {talk}" if talk else ""
     body = (f"{head}\n\nShot (0–{d} s): {row['action']}{talk_part} Camera: {row.get('cam', 'a slow, gentle push-in')}, smooth and continuous.\n\n"
-            f"{LIGHT}\n\n{cs['act']}\n\n{cs['style']}\n\n{sound} {NO_TEXT}")
+            f"{LIGHT}\n\n" + (f"{cs['act']}\n\n" if people or st_name == "medical-cgi" else "") + f"{cs['style']}\n\n{sound} {NO_TEXT}")
     return refs, body, d, slot, need
 
 
@@ -464,8 +478,9 @@ def cmd_lint(spec):
         for k in ("sheet", "reverse"):
             if d.get(k) and not (VIDEO / d[k]).is_file():
                 warns.append(f"ENV {e}: {k} {d[k]} not made yet")
-        if not d.get("reverse"):
-            warns.append(f"ENV {e}: no reverse sheet; any shot looking back across this place will invent it (make one from the main sheet)")
+        if not d.get("reverse") and d.get("reverse") is not False:
+            warns.append(f"ENV {e}: no reverse sheet; any shot looking back across this place will invent it (make one from the main sheet, "
+                         "or reverse=False when no shot ever looks back: a one-shot place, an inner world seen one way)")
     for c, d in {**spec["CHAR"], **spec["PROP"]}.items():
         if not (VIDEO / d["sheet"]).is_file():
             warns.append(f"sheet for {c}: {d['sheet']} not made yet")
@@ -476,8 +491,14 @@ def cmd_lint(spec):
         except SystemExit as e:
             errs.append(str(e).replace("prompts.py: ", ""))
             continue
-        if not row.get("env") and row.get("style", spec["STYLE"]) != "medical-cgi" and not row.get("no_env"):
-            errs.append(f"{where}: no environment sheet; every still needs the room's sheet or it drifts to another place/style (env='...', or style='medical-cgi' / no_env=True for macro/CGI)")
+        if not row.get("env") and row.get("style", spec["STYLE"]) != "medical-cgi" and not row.get("no_env") and not row.get("hero"):
+            errs.append(f"{where}: no environment sheet; every still needs the room's sheet or it drifts to another place/style (env='...'; "
+                        "hero=True for a one-shot place whose still is its own look reference; no_env=True for macro/CGI)")
+        if row.get("hero") and not row.get("env") and not row.get("extra") and not row.get("prior"):
+            warns.append(f"{where}: hero still with no place reference: add extra=['<an approved still of this video>'] so it keeps the series look")
+        for ex in row.get("extra", []):
+            if not (VIDEO / ex).is_file():
+                errs.append(f"{where}: extra reference {ex} not found")
         text = f"{row.get('scene', '')} {row.get('cam', '')}"
         low = text.lower()
         present_bases = {spec["CHAR"][c].get("name", c.split("-")[0]).lower() for c in row.get("chars", []) if c in spec["CHAR"]}
@@ -505,6 +526,9 @@ def cmd_lint(spec):
             continue
         if len(refs) > MAX_REFS["clip"]:
             errs.append(f"{where}: {len(refs)} references, Flow clips take {MAX_REFS['clip']} (drop props or the reverse sheet)")
+        for ex in row.get("extra", []):
+            if not (VIDEO / ex).is_file():
+                errs.append(f"{where}: extra reference {ex} not found")
         floor = need if row.get("says") else slot + 1
         if row.get("dur") and row["dur"] < floor - 0.05:
             errs.append(f"{where}: dur {row['dur']} s can't fill the {slot:.1f} s slot{' and its spoken line' if row.get('says') else ''} after the lead-in trim (needs {floor:.1f} s); never slow a clip to fill a slot")
@@ -517,8 +541,9 @@ def cmd_lint(spec):
         if shot not in times and not row.get("slot") and times:
             warns.append(f"{where}: not in PLAN.md's Time column; give it slot=seconds")
         beats = [float(m[1]) for m in re.finditer(r"\b\d+(?:\.\d+)?\s*[–-]\s*(\d+(?:\.\d+)?)\s*s\b", row.get("action", ""))]
-        if beats and max(beats) < d - 1.5:
-            warns.append(f"{where}: action beats stop at {max(beats):g} s in a {d} s clip (extend beats to ~{d} s so the tail doesn't drift)")
+        if beats and max(beats) < min(slot + 1.0, d - 1.5):  # the edit uses ~0.5 s lead-in + the slot; past that the tail may drift
+            warns.append(f"{where}: action beats stop at {max(beats):g} s but the edit uses about {slot + 1.0:.1f} s of this {d} s clip "
+                         "(extend the beats so the used part has direction)")
         for rid, w, fix, s in risks.scan(row.get("action", "")):
             warns.append(f"{where}: {rid} '{w}' -> {fix}")
     plan = [r[0] for r in plan_rows()]

@@ -3,7 +3,8 @@
   "style": "photoreal",
   "aspect_ratio": "9:16",
   "engines": {
-    "sheets_human": "elevenlabs:seedream-5.5-1k",
+    "_note": "make.py runs everything on Flow; the elevenlabs routes are manual, each one only after the user approves the credits",
+    "sheets_human": "flow:default (elevenlabs:seedream-5.5-1k for photoreal people, on approval)",
     "sheets_other": "flow:default",
     "stills": "flow:default",
     "clips": "flow:omni-1080p",

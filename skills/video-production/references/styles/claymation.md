@@ -25,21 +25,12 @@ Use the shared layouts in `../sheets/` adapted for clay:
 - **No-character shots:** Keep framing locked (or imperceptible push-in), state `"nothing enters or leaves the frame"`, and move only one small element (flame, dust motes, one layer rising). Never tilt or pan outside the still.
 - **Pain indicators:** Never write "red glow on jaw/cheeks" (reads as blush). Use hands holding the painful spot plus sculpted zig-zag pain marks; negate `"red on cheeks like blush"`.
 
-## 4. Clip Prompt Template (Flow Omni, 3–15 s)
+## 4. Clips
 
-`prompts.py clips` writes this from `spec/shots.py` (`STYLE = "claymation"`). Length is the PLAN slot plus about 2 s, never slowed in the edit. References: the approved still as @image1, then the same environment sheet(s) the still used and the sheets of characters in frame (they keep faces and the set from drifting when someone turns or the camera moves).
+`prompts.py clips` writes the whole clip prompt from `spec/shots.py` (`STYLE = "claymation"`): the head, the references (the approved still as @image1, then the environment sheet(s) the still used and the sheets of characters in frame, which keep faces and the set from drifting when someone turns or the camera moves), the stop-motion style lock (matte plasticine, fingerprints, animated on twos, never smooth CGI) and the sound. Length is the PLAN slot plus about 2 s, never slowed in the edit. What you write is the clip row:
 
-```text
-[N]-second vertical 9:16 stop-motion claymation clip, one continuous shot with no cuts. @image1 is the reference and source of truth: the same hand-sculpted clay characters, faces, costumes, miniature set, props, colours and warm light. Do not add any character, object or prop not in @image1. Printed text on labels and signs stays exactly as in @image1. No reference sheets, panels or grey backgrounds ever appear.
-
-Shot (0–[N] s): [timed action: "0–2 s: ... 2–4 s: ..."; expression change; exact prop counts and fixed positions]. Nobody says anything. Camera: [one gentle move, or "locked off, perfectly still" when handling products/props].
-
-[Active characters: "Everyone in frame acts expressively with small secondary motion: blinking, breathing, subtle settles of the clay." | Held props/hands: "Small secondary motion only: blinking, breathing, subtle settle of the clay."]
-
-Style: handmade stop-motion claymation exactly as in @image1 — hand-sculpted matte plasticine with visible fingerprints, tool marks and slight asymmetry, detailed miniature set, warm golden practical light, shallow macro depth of field. Animated on twos with the slightly stepped cadence and faint surface boil of real stop-motion. Never smooth CGI, never plastic sheen, never photoreal or live action.
-
-Sound: [soft clay foley & ambience]; sounds of visible actions only. Nobody speaks; only wordless sounds. No music, no score, no narration. No captions, subtitles or added on-screen text.
-```
+- `action`: timed beats ("0–2 s: ... 2–4 s: ..."), the expression change, exact prop counts and fixed positions. Held props or hands: small secondary motion only.
+- `cam`: one gentle move, or "locked off, perfectly still" when handling products or props.
 
 ## 5. Review Locks
 

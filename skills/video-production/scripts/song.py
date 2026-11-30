@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Helpers for a sung ad: check the lyric sheet, and cut gapless song slices for the lip-sync shots.
 
-  song.py lyrics LYRICS.md [--video VIDEO_DIR]   count sung words, estimate the song length, flag lines
+  song.py lyrics LYRICS.txt [--video VIDEO_DIR] [--target SECONDS]   count sung words, estimate the song length, flag lines
                                                  too long or too short for one shot; with --video, write the
                                                  sung lines to VIDEO_DIR/voiceover/script.md for plan.py
   song.py slice VIDEO_DIR 1-2 7 15-16 [--all]    cut the song (voiceover/recording.*) into slices for those
@@ -10,11 +10,11 @@
   song.py check VIDEO_DIR [--take hook-1] [--lyrics FILE]
                                                  did Suno sing every lyric line? flags dropped, half-sung
                                                  and repeated lines (fix with Suno's phrase-level edit)
-  song.py onsets VIDEO_DIR [--take hook-1] [--rows RX] [--first 15c=foam] [--write]
+  song.py onsets VIDEO_DIR [--take hook-1] [--rows 1a,1b|RX] [--first 15c=foam] [--pin 1f=7.07] [--write]
                                                  every PLAN.md shot's start snapped to where its first word
                                                  is sung on the vocal stem (1 frame early); --write puts the
-                                                 times into PLAN.md's Time column
-  song.py map VIDEO_DIR [--take hook-1]          optional: song/music-map.md (sections, instrumental gaps,
+                                                 times into PLAN.md's Time column. The first shot stays at 0 s
+  song.py map VIDEO_DIR [--take hook-1]          optional: song/music-map-<take>.md (sections, instrumental gaps,
                                                  drops, climax) from Gemini via agy, for placing reveals and
                                                  transitions; cut times still come from onsets
 
@@ -32,6 +32,7 @@ import json
 import re
 import shutil
 import tempfile
+import unicodedata
 import subprocess
 import sys
 from pathlib import Path
@@ -80,9 +81,13 @@ def cmd_lyrics(args):
     flagged = [(i, l) for i, l in enumerate(lines, 1) if not LINE_MIN <= len(l.split()) <= LINE_MAX]
     for i, l in flagged:
         n = len(l.split())
-        print(f"  line {i}: {n} words ({'pair it with the next line' if n < LINE_MIN else 'split it'}): {l}")
+        print(f"  line {i}: {n} words ({'pair it with the next line' if n < LINE_MIN else 'split it in two, or if the client wrote it, plan two shots'}): {l}")
     if not flagged:
         print(f"  every line is {LINE_MIN}-{LINE_MAX} words")
+    if args.target:
+        verdict = ("OVER: cut lines before Suno" if secs > args.target else
+                   "close: little room for an intro or breaks" if secs > 0.85 * args.target else "fits, with room for an intro and breaks")
+        print(f"  brief's length {args.target:.0f} s vs about {secs:.0f} s of vocals: {verdict}")
     if args.video:
         out = Path(args.video) / "voiceover" / "script.md"
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -182,7 +187,65 @@ def cmd_slice(args):
 FPS = 30
 LEAD = 1        # frames the picture cuts before the voice comes in
 QUIET = -52.0   # dB on the isolated vocal stem: below this the voice is silent (pauses.py's calibration)
-norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+STOP = set("a an the and or but so to of in on at for with my your our i you we it its is was be me oh yeah then "
+           "that this there just now when im all up".split())
+
+
+def norm(s):
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()  # café -> cafe, not caf
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def same(a, b):
+    """The same sung word: equal, or two spellings of it (mould/mold, colour/color, a phonetic brand spelling)."""
+    if a == b:
+        return True
+    if a.isdigit() or b.isdigit():
+        return False
+    short, long_ = sorted((a, b), key=len)
+    if len(short) >= 3 and len(long_) - len(short) == 1 and short in long_:  # way / away, flour / flours
+        return True
+    if len(short) < 4:
+        return False
+    if long_.startswith(short) and len(short) >= 0.6 * len(long_):  # trainers heard as "train (is)"
+        return True
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+
+
+def align(a, b):
+    """Map each lyric token (a) to a sung token (b), in order, so a common word can never jump ahead.
+    Exact runs first (difflib), then inside each mismatched stretch: near-spellings, and words run together or
+    split apart on either side (wholefood / whole food, C S I R O / CSIRO). Unmapped lyric tokens were not heard."""
+    m = {}
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag == "equal":
+            m.update({i1 + q: j1 + q for q in range(i2 - i1)})
+            continue
+        i, j = i1, j1
+        while i < i2 and j < j2:
+            if same(a[i], b[j]):
+                m[i] = j
+                i, j = i + 1, j + 1
+                continue
+            for n in range(2, 7):
+                if i + n <= i2 and same("".join(a[i:i + n]), b[j]):  # n lyric words sung (or heard) as one
+                    m.update({i + q: j for q in range(n)})
+                    i, j = i + n, j + 1
+                    break
+                if j + n <= j2 and same(a[i], "".join(b[j:j + n])):  # one lyric word heard as n
+                    m[i] = j
+                    i, j = i + 1, j + n
+                    break
+            else:  # skip ahead on whichever side meets its partner sooner
+                db = next((d for d in range(1, j2 - j) if same(a[i], b[j + d])), None)
+                da = next((d for d in range(1, i2 - i) if same(a[i + d], b[j])), None)
+                if db is not None and (da is None or db <= da):
+                    j += db
+                elif da is not None:
+                    i += da
+                else:
+                    i, j = i + 1, j + 1
+    return m
 
 
 def take_files(video, take):
@@ -280,6 +343,15 @@ def lyric_tokens(text):
     return numbers([norm(t) for t in text.split() if norm(t)])
 
 
+def row_tokens(rows, first):
+    toks, owner = [], []
+    for n, (shot, _, _, lyr) in enumerate(rows):
+        rt = numbers([norm(x) for x in first[shot].split(",") if norm(x)]) if shot in first else lyric_tokens(lyr)
+        toks += rt
+        owner += [n] * len(rt)
+    return toks, owner
+
+
 def cmd_onsets(args):
     video = Path(args.video).expanduser().resolve()
     _, stem, wpath = take_files(video, args.take)
@@ -287,47 +359,65 @@ def cmd_onsets(args):
     sung, at = numbers([w[0] for w in W], src=True)
     first = dict(kv.split("=", 1) for kv in args.first)
     pins = {k: float(v) for k, v in (kv.split("=", 1) for kv in args.pin)}
-    rows = plan_rows(video, args.rows)
-    out, i, last_end, misses, fallbacks = [], 0, 0.0, [], 0
-    for shot, a, b, lyr in rows:
-        toks = numbers([norm(x) for x in first[shot].split(",") if norm(x)]) if shot in first else lyric_tokens(lyr)
+    rx = "|".join(re.escape(x) for x in args.rows.split(",")) if re.fullmatch(r"[A-Za-z]?\d+[a-z]?(,[A-Za-z]?\d+[a-z]?)*", args.rows) else args.rows
+    rows = plan_rows(video, rx)
+    every = plan_rows(video, r"[A-Za-z]?\d+[a-z]?")
+    toks, owner = row_tokens(rows, first)
+    m = align(toks, sung)
+    out, last_end, prev_j, misses, fallbacks, unsure = [], 0.0, -1, [], 0, 0
+    for n, (shot, a, b, lyr) in enumerate(rows):
+        ks = [k for k in range(len(toks)) if owner[k] == n]
+        hit = [k for k in ks if k in m]
         if shot in pins:
             out.append((shot, a, pins[shot], "(pinned)"))
+            if hit:
+                prev_j, last_end = m[hit[-1]], W[at[m[hit[-1]]]][2]
             continue
-        if not toks:  # instrumental row: starts where the singing before it stops; a second one keeps its planned gap
+        if n == 0 and a <= 0.05 and every and every[0][0] == shot:  # the picture starts with the song, not the voice
+            out.append((shot, a, 0.0, "(first shot: kept at 0 s)"))
+            if hit:
+                prev_j, last_end = m[hit[-1]], W[at[m[hit[-1]]]][2]
+            continue
+        if not ks:  # instrumental row: starts where the singing before it stops; a second one keeps its planned gap
             prev = out[-1] if out else None
             t0 = prev[2] + (a - prev[1]) if prev and prev[3] in ("(after the line)", "(pinned)") else quiet_after(env, last_end)
             out.append((shot, a, t0, "(after the line)"))
             continue
-        k = min(4, len(toks))
-        rng = range(i, min(i + 80, len(sung) - k + 1))
-        j = next((j for j in rng if all(sung[j + q][:3] == toks[q][:3] for q in range(k))), None)
-        if j is None and len(toks) >= 2:  # 2-word fallback before risking a single common word
-            j = next((j for j in range(i, min(i + 60, len(sung) - 1)) if sung[j][:3] == toks[0][:3] and sung[j + 1][:3] == toks[1][:3]), None)
-        if j is None:  # 1-word fallback only within a tight window around the plan time (avoids jumping 10+ s onto 'the')
-            cands = [j for j in range(i, min(i + 40, len(sung))) if sung[j][:3] == toks[0][:3] and abs(W[at[j]][1] - a) <= 6.0]
-            j = min(cands, key=lambda j: abs(W[at[j]][1] - a)) if cands else None
-        if j is None:
+        if not hit:
             misses.append(shot)
-            out.append((shot, a, a, "NOT FOUND (kept the plan time; give --first SHOT=word)"))
+            out.append((shot, a, a, "NOT FOUND (kept the plan time; give --first SHOT=word,word or --pin)"))
             continue
-        wi = at[j]
-        t_on, fell_back = onset(env, W[wi][1])
-        if fell_back:
-            fallbacks += 1
-        note = W[wi][3] + (" [asr]" if fell_back else "") + (f" [jumped {t_on - a:+.1f}s!]" if abs(t_on - a) > 2.5 else "")
+        f = hit[0]
+        lead = f - ks[0]  # the row's first lyric words that speech-to-text never wrote down
+        j = min(max(m[f] - lead, prev_j + 1), m[f])  # step back over unmatched sung words, never into the row before
+        t_word = W[at[j]][1]
+        missing = lead - (m[f] - j)
+        if missing > 0:  # ~0.3 s a word back into the pause, never before the previous line ended
+            t_word = max(t_word - 0.3 * missing, last_end + 0.05)
+        t_on, fell_back = onset(env, t_word)
+        fallbacks += fell_back
+        note = W[at[j]][3] + (" [asr]" if fell_back else "")
+        weak = len(hit) == 1 and (len(ks) > 1 or toks[f] in STOP)
+        if lead:
+            note += f" [first {lead} word(s) unheard]"
+        if weak:
+            note += f" [only '{toks[f]}' matched: check]"
+        if abs(t_on - a) > 2.5 or (abs(t_on - a) > 1.0 and (weak or lead)):
+            note += f" [moved {t_on - a:+.1f}s: check]"
+            unsure += 1
         out.append((shot, a, t_on, note))
-        i = j + 1
-        last_end = W[at[min(j + len(toks) - 1, len(sung) - 1)]][2]
+        prev_j, last_end = m[hit[-1]], W[at[m[hit[-1]]]][2]
     print(f"{'shot':6} {'plan':>7} {'sung':>7} {'moved':>6}  first word")
     for shot, a, t, w in out:
         print(f"{shot:6} {a:7.2f} {t:7.2f} {t - a:+6.2f}  {w}")
     if fallbacks:
         print(f"note: {fallbacks} shot(s) marked [asr] had no quiet dip before the word (legato) and kept raw ASR time")
-    starts = [max(0.0, round(t * FPS - LEAD) / FPS) for _, _, t, _ in out]
+    if unsure:
+        print(f"note: {unsure} shot(s) marked check: listen there; fix with --first SHOT=word,word or --pin SHOT=seconds")
+    starts = [max(0.0, round(t * FPS - LEAD) / FPS) if t > 0 else 0.0 for _, _, t, _ in out]
     bad = [(out[n][0], out[n + 1][0]) for n in range(len(starts) - 1) if starts[n + 1] <= starts[n]]
     if bad:
-        die(f"shots out of order after snapping: {bad}; a lyric matched the wrong place, pin it with --first")
+        die(f"shots out of order after snapping: {bad}; pin one with --pin SHOT=seconds or --first SHOT=word,word")
     if misses:
         print(f"not found: {', '.join(misses)}")
     if not args.write:
@@ -339,9 +429,9 @@ def cmd_onsets(args):
     shutil.copy(plan, plan.with_suffix(".md.bak"))
     lines = []
     for l in plan.read_text().splitlines():
-        m = PLAN_ROW.match(l)
-        if m and m[1] in new:
-            s, e = new[m[1]]
+        m2 = PLAN_ROW.match(l)
+        if m2 and m2[1] in new:
+            s, e = new[m2[1]]
             l = re.sub(r"[\d.]+\s*[–-]\s*[\d.]+\s*s", f"{s:.2f} – {e:.2f} s", l, count=1)
         lines.append(l)
     plan.write_text("\n".join(lines) + "\n")
@@ -350,46 +440,70 @@ def cmd_onsets(args):
 
 def cmd_check(args):
     video = Path(args.video).expanduser().resolve()
-    _, _, wpath = take_files(video, args.take)
+    _, stem, wpath = take_files(video, args.take)
     W = load_words(wpath)
-    lyr = Path(args.lyrics) if args.lyrics else next((p for p in [video / "song" / f"lyrics-{args.take}.txt", video / "song" / "lyrics.md",
-                                                                   video / "song" / "lyrics.txt"] if p.is_file()), None)
+    song_dir = video / "song"
+    lyr = Path(args.lyrics) if args.lyrics else next((p for p in [song_dir / f"lyrics-{args.take}.txt", song_dir / f"lyrics-{args.take}.md",
+                                                                   song_dir / "lyrics.txt", song_dir / "lyrics.md"] if p.is_file()), None)
     if not lyr or not lyr.is_file():
         die(f"give the lyric sheet Suno sang from: --lyrics song/lyrics-{args.take}.txt")
     lines = lead_lines(lyr.read_text())
     # Hook 2/3 lyric files often hold only the replacement opening lines: splice onto hook-1's body if --body or hook-1 exists
-    body_path = Path(args.body) if getattr(args, "body", None) else (
-        video / "song" / "lyrics-hook-1.txt" if args.take != "hook-1" and len(lines) <= 6 else None)
+    body_path = Path(args.body) if getattr(args, "body", None) else next(
+        (p for p in [song_dir / "lyrics-hook-1.txt", song_dir / "lyrics-hook-1.md"] if p.is_file()), None) if args.take != "hook-1" and len(lines) <= 6 else None
     if body_path and body_path.is_file() and body_path.resolve() != lyr.resolve():
         body_lines = lead_lines(body_path.read_text())
         if len(body_lines) > len(lines):
+            print(f"note: spliced {len(body_lines) - len(lines)} body lines from {body_path.name} after {lyr.name}")
             lines = lines + body_lines[len(lines):]
-            print(f"note: spliced {len(body_lines) - len(lead_lines(lyr.read_text()))} body lines from {body_path.name} after {lyr.name}")
     toks, owner = [], []
     for n, l in enumerate(lines):
         for t in lyric_tokens(l):
             toks.append(t), owner.append(n)
     sung, at = numbers([w[0] for w in W], src=True)
-    sm = difflib.SequenceMatcher(None, toks, sung, autojunk=False)
-    hit = [0] * len(lines)
-    for a, b, size in sm.get_matching_blocks():
-        for q in range(size):
-            hit[owner[a + q]] += 1
-    problems = 0
+    m = align(toks, sung)
+    used = set(m.values())
+    env = None
+    problems = notes = 0
     for n, l in enumerate(lines):
-        total = len(lyric_tokens(l))
-        frac = hit[n] / total if total else 1
+        ks = [k for k in range(len(toks)) if owner[k] == n]
+        hit = [k for k in ks if k in m]
+        frac = len(hit) / len(ks) if ks else 1
+        # where this line should be: between the last heard word before it and the first heard word after it
+        before = max((m[k] for k in m if k < (ks[0] if ks else 0)), default=-1)
+        after = m[hit[0]] if hit and hit[0] != ks[0] else min((m[k] for k in m if ks and k > ks[-1]), default=len(sung))
+        t0 = W[at[before]][2] if before >= 0 else 0.0
+        t1 = W[at[after]][1] if after < len(sung) else W[-1][2]
         if frac < 0.5:
-            print(f"DROPPED  line {n + 1}: {l}")
+            env = envelope(stem) if env is None else env
+            win = env[int(t0 * 100):int(t1 * 100)]
+            voiced = float((win > QUIET + 12).mean()) if len(win) else 0.0
+            if t1 - t0 >= 0.8 and voiced >= 0.5:
+                print(f"UNHEARD  line {n + 1} ({len(hit)}/{len(ks)} words): the voice is there at {t0:.1f}-{t1:.1f} s but "
+                      f"speech-to-text wrote little; probably sung, listen: {l}")
+            else:
+                print(f"DROPPED  line {n + 1} (no voice between {t0:.1f} and {t1:.1f} s): {l}")
             problems += 1
-        elif frac < 0.8:
-            print(f"PARTLY   line {n + 1} ({hit[n]}/{total} words heard): {l}")
+            continue
+        lost = [toks[k] for k in ks if k not in m and toks[k] not in STOP]
+        if hit:
+            j0, j1 = m[hit[0]], m[hit[-1]]
+            heard_instead = [sung[j] for j in range(j0, j1 + 1) if j not in used and sung[j] not in STOP]
+        else:
+            heard_instead = []
+        if frac < 0.8:
+            print(f"PARTLY   line {n + 1} ({len(hit)}/{len(ks)} words heard at {t0:.1f} s): {l}")
             problems += 1
-    for tag, i1, i2, j1, j2 in sm.get_opcodes():
-        if tag == "insert" and j2 - j1 >= 3:
+        if lost and frac >= 0.5:
+            print(f"WORDS    line {n + 1} at {W[at[m[hit[0]]]][1]:.1f} s: not heard {' '.join(lost)!r}"
+                  + (f", heard instead {' '.join(heard_instead)!r}" if heard_instead else ""))
+            notes += 1
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, toks, sung, autojunk=False).get_opcodes():
+        if tag == "insert" and j2 - j1 >= 3 and not any(j in used for j in range(j1, j2)):
             print(f"EXTRA    sung but not in the lyrics at {W[at[j1]][1]:.1f} s: {' '.join(w[3] for w in W[at[j1]:at[j2 - 1] + 1])}")
     print(f"{len(lines)} lines, {problems} to check by ear" + ("" if problems else ": every line was sung")
-          + " (speech-to-text mishears sung words or drops soft vocal-stem lines; listen before regenerating, fix one phrase with Suno's edit)")
+          + (f", {notes} with single words to listen to (a brand or claim word heard wrong often means Suno said it wrong)" if notes else "")
+          + ". Speech-to-text mishears sung words; listen before regenerating, fix one phrase with Suno's edit.")
 
 
 MAP_PROMPT = """Listen to the song file {name} in this folder from start to end and write a music map for a video editor
@@ -428,6 +542,7 @@ def main():
     p = sub.add_parser("lyrics")
     p.add_argument("lyrics")
     p.add_argument("--video")
+    p.add_argument("--target", type=float, metavar="SECONDS", help="the brief's runtime, to compare the song length with")
     p.set_defaults(fn=cmd_lyrics)
     p = sub.add_parser("slice")
     p.add_argument("video")
@@ -437,7 +552,7 @@ def main():
     p = sub.add_parser("onsets")
     p.add_argument("video")
     p.add_argument("--take", default="hook-1")
-    p.add_argument("--rows", default=r"\d+[a-z]?", help="regex of PLAN shot ids to time (hook-2 openers: 'B\\d[a-z]')")
+    p.add_argument("--rows", default=r"\d+[a-z]?", help="shot ids to time: a list (1a,1b,2a) or a regex (hook-2 openers: 'B\\d[a-z]'; scene 1 only: '1[a-z]')")
     p.add_argument("--first", nargs="*", default=[], metavar="SHOT=word,word", help="the first sung words when the take differs from PLAN.md")
     p.add_argument("--pin", nargs="*", default=[], metavar="SHOT=seconds", help="keep a hand-placed start (song time)")
     p.add_argument("--write", action="store_true")

@@ -753,10 +753,22 @@ def animatic(clip_len, edit, tmp, trim=0.0, lead=0.5):
     else:
         order = made
     segs, total, lines = [], 0.0, []
+
+    def black(seconds, dest):
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"color=black:s=540x960:r=30:d={seconds}",
+                        "-pix_fmt", "yuv420p", "-c:v", "libx264", str(dest)], check=True)
+
     for i, s in enumerate(order):
         clip, still = newest_in_all("clips", s), newest_in_all("stills", s)
         if slots:
-            # use the shot's own PLAN end if the next made shot isn't adjacent in PLAN (avoids stretching across unmade gaps)
+            gap = slots[s][0] - trim - total
+            if gap > 0.05:  # unmade PLAN shots before this one: black, so no made shot stretches over their slots
+                seg = tmp / f"{len(segs):03d}.mp4"
+                black(gap, seg)
+                segs.append(seg)
+                lines.append(f"  {'--':>4}  {total:6.1f}s  {gap:4.1f}s  (black: shots not made yet)")
+                total += gap
+            # the shot's own PLAN end, or the next made shot's start when that is adjacent in PLAN
             nxt = slots[order[i + 1]][0] if i + 1 < len(order) else slots[s][1]
             end = nxt if abs(nxt - slots[s][1]) <= 0.5 else slots[s][1]
             dur = max(end - trim - total, 1 / 30)  # runs to the next shot's start: picture can't drift off the song
@@ -775,8 +787,7 @@ def animatic(clip_len, edit, tmp, trim=0.0, lead=0.5):
         if src:
             encode_segment(src, dur, s, seg, is_still, lead)
         else:
-            subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"color=black:s=540x960:r=30:d={dur}",
-                            "-pix_fmt", "yuv420p", "-c:v", "libx264", str(seg)], check=True)
+            black(dur, seg)
         segs.append(seg)
         lines.append(f"  {s:>4}  {total:6.1f}s  {dur:4.1f}s  {what}{note}")
         total += dur

@@ -19,7 +19,11 @@
 
 **On camera.** Who speaks or sings on camera (lip-sync) and in which shots; everything else is B-roll under the voiceover.
 
+**Graphics.** Overlays added in the edit over generated picture: proof cards, charts, badges, reviews, labels (what each says, the asset it comes from, the shots it sits over). Delete this paragraph when there are none.
+
 **End card.** The end card text, verified brand/CTA hex colors (from live site/brand assets), the shot it sits over, and the captions (template, font, wording). Both are added in the edit, never generated.
+
+**Deliverables.** Hooks, ratios and lengths: "Hooks A–C, 9:16; a 4:5 of Hook A; a 30 s cutdown". 9:16 alone unless the brief asks for more; a 4:5 keeps faces and products inside its centre crop.
 
 **Open questions.** What the brief doesn't settle, short enough to paste to the client. Delete this paragraph when there are none.
 

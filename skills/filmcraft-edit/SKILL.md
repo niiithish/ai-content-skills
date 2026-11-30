@@ -31,6 +31,7 @@ Shared overlays (`exploding-head-iphone.png`, `cta-arrows-red.png`, `switch-clic
 1. **Check project context.** Read the client folder's `AGENTS.md` / `CLAUDE.md` and the video's `AGENTS.md` / `PLAN.md` first — project rules win over defaults.
 2. **Build hook 1** (`video-N/edit/hook-1.fcproj`).
    - Always place clips from versioned finals (`clips/clip-N/clip-Nx/final/clip-Nx-vK-1080p.mp4`), **never `clips/all/`** (which causes Link Media popups when `make.py sync` rotates files).
+   - **Never place any clip below 720p/1080p on a FilmCraft timeline**, and **never locally upscale/enhance a low-res clip** (Real-ESRGAN / ffmpeg) — always regenerate the concept natively at 1080p on Google Flow (`--upsample 1080p`).
    - If the user asks for a **raw timeline** to trim by hand (*"just add clips rawly without any trim"*), place the clips cleanly without auto-trimming or auto-pacing.
    - Otherwise apply house style: trim dead Flow lead-in (motion/audio onset, fallback 0.5–1.0 s), normalize voice to −16 LUFS, keep music **−16 to −18 dB under voice** with a 1–2 s fade-out.
    - **Stop before exporting.** Never export unless the user explicitly asks.

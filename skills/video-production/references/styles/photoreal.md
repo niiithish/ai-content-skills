@@ -25,23 +25,12 @@ Use `../sheets/` + JSON/structured prompt fields (`prompt_type: real_world_still
 - State camera height, focal length feel (e.g., candid 35mm handheld phone or natural documentary lens — never name camera gear in clip prompts), foreground/midground/background, exact light source, eyeline, and hand/prop counts.
 - **Other brands' products:** Give competing products believable colored fictional labels — never plain blank white bottles.
 
-## 4. Clip Prompt Template (Flow Omni, 3–15 s on 1.2; 4/6/8/10 s on 1.1)
+## 4. Clips
 
-`prompts.py clips` writes these from the spec: `@image1` the approved still (its middle moment), then the environment sheet for its `facing` and the sheets of the people and product in it. Length is the slot + ~2 s (speech: the line + 2.5 s at least).
+`prompts.py clips` writes the whole clip prompt from `spec/shots.py`: the head, the references (`@image1` the approved still as the shot's middle moment, then the environment sheet for its `facing` and the sheets of the people and product in it), light, style and sound. Length is the slot + ~2 s (speech: the line + 2.5 s at least). What you write is the clip row:
 
-```text
-Vertical 9:16 real-world shot, matching @image1.
-
-[1-2 sentences: who does what, matching the voiceover emotion.]
-
-[For multi-step physical beats, time in seconds at normal real-life speed:]
-0-[t] s: [...]. [t]-[t] s: [...]. [t]-[N] s: [...ending state].
-
-[Counts & continuity: "Exactly one softgel, as in @image3; no others appear." "One sheet of paper on the desk the whole time."] [Eyeline: "She looks at the screen, never at the camera."]
-
-Camera: a very slow, steady push-in, barely noticeable, same angle throughout. [Or: Static camera, exact framing of @image1; no cameras, tripods, or film gear anywhere.]
-Natural real-life motion at normal speed, real skin and fabric. Ambient room sound only; nobody speaks, no music. No text, captions, or graphics on screen. One continuous shot, no cuts.
-```
+- `action`: 1–2 sentences of who does what, matching the voiceover's emotion, as timed beats at real-life speed (`"0-2 s she reaches for the glass; 2-4 s she lifts it and sips, as in @image1; 4-6 s she lowers it and smiles"`). Add counts ("exactly one softgel, as in @image3; no others appear") and eyeline ("she looks at the screen, never at the camera").
+- `cam`: one move ("a very slow, steady push-in, barely noticeable") or "static, exact framing of @image1". Never name camera gear.
 
 ## 5. Photoreal-Specific Failure Locks
 

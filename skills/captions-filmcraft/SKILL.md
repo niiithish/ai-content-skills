@@ -31,6 +31,7 @@ scripts/fc_captions.py words video-N/edit/hook-1.fcproj --vocals   # Sung ads: s
 ```
 
 - **Sung ads (Suno / AI singing):** pass `--vocals` (or auto-enabled when `song/` exists). This runs `vocals` (MelBand RoFormer) -> `transcribe` so word timing, pauses, and waveform checks run on the isolated vocal stem rather than the full mix. The project's audio track is never modified.
+- **Parakeet sung-vocal dropout guard:** On separated vocal stems, Parakeet can silently drop a 5–25 s sung bridge/chorus (causing `plan` to mark 20+ blocks `GUESSED` and squash them). Always diff `captions/<stem>.pk.json` against `<stem>.fw.json` and splice faster-whisper words into any `>2.5 s` Parakeet gap before running `plan` or cross-hook word alignment.
 - Run `words` in the background while preparing the script; check for `captions/<stem>.fw.json` rather than polling with `pgrep`.
 
 ### 2. Plan & review caption blocks

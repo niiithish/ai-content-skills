@@ -40,10 +40,10 @@ Core references (load on demand):
 3. **Concurrency 10–12 default (`CONCURRENCY=10`, `RPM=12`).** Batch all independent sheets, stills, and clips in parallel via `make.py`. Never generate 1-at-a-time unless a shot explicitly chains from the previous shot's output (e.g., outfit edits from a base sheet, or `lastframe` chains).
 4. **From-Scratch Regeneration Lock.** NEVER feed a broken, glitched, blurry, or rejected still/clip back as a reference image — it carries the defect forward. Regenerate cleanly from canonical sheets + a simplified prompt.
 5. **References on every generation.** Never make a scene still without its environment sheet(s) and the sheet of every character in it; every clip gets its still plus the same angle-matched environment sheet(s) and the character sheets. A shot that continues the one before also gets that approved still, for continuity only. All as **reference images (`ingredient`)**: the still is the shot's middle moment, so start-frame mode only when the user asks for a clip that opens exactly on it. `prompts.py` builds these lists from `spec/shots.py`; don't assemble them by hand.
-6. **Configurable Engine Routing (never permanently hardcoded).** Read `engines` from `PROJECT_STATE.json`:
+6. **Configurable Engine Routing (never permanently hardcoded).** `make.py` runs everything on Flow; `engines` in `PROJECT_STATE.json` records any shot routed by hand elsewhere:
    - **Flow** (`flow` skill) is the primary engine for stills and 1080p clips.
    - **Seedream 5.5 (1K)** via `elevenlabs-creative` is currently strong for realistic human character sheets (note: Google's upcoming Flow image model is expected to supersede it — update `PROJECT_STATE.json` when switching defaults).
-   - **ElevenLabs video fallbacks** (`Seedance 2.0 Mini`, `Kling 4.0`, `MiniMax H3 Max`) handle Flow safety blocks (beds, thighs/cellulite, children) or blur. Always set explicit aspect ratio (`9:16`) and **`quantity=1`**.
+   - **ElevenLabs video fallbacks** (`Seedance 2.0 Mini`, `Kling 4.0`, `MiniMax H3 Max`) handle Flow safety blocks (beds, thighs/cellulite, children) or blur. Every ElevenLabs route waits for the user's yes on the credits; always set explicit aspect ratio (`9:16`) and **`quantity=1`**.
 7. **Reuse before regenerating.** Check `../assets/` and prior client videos first. Pull approved assets in with `make.py reuse SHOT /abs/path/to/clip.mp4`.
 8. **`prompts.py` + `make.py` own all batching.** Every still and clip is a row in `spec/shots.py`; `prompts.py stills|clips` writes the prompt files and `scenes/stills-batch.json` / `clips/clips-batch.json`, and `make.py stills|clips` runs them. A retry is a new row with the next version (`v2`, `v3`), then `prompts.py stills 3b && make.py stills 3b`. Never write stray manifests or call `flow batch` ad-hoc beside the media.
 9. **Clean plates only.** Never generate captions, subtitles, watermarks, or music inside stills or clips unless the plan explicitly requires on-camera dialogue.
@@ -70,9 +70,9 @@ After every batch, run `make.py review stills|clips|finals` to build grouped lab
 1. Start from an approved `PLAN.md` (`video-plan` skill) with locked cast demographics, before/after arc, brand CTA hex colors, and VO/song timestamps.
 2. Initialize the folder (from `<skill-dir>`):
    ```bash
-   bash scripts/init-project.sh <client-folder> video-N --style <style>
+   bash scripts/init-project.sh <client-folder> video-N --style <style>            # sung ad: --style ai-singing --look pixar-3d|claymation|photoreal|medical-cgi
    ```
-   Fill `video-N/PROJECT_STATE.json` with the plan's locks and engine config.
+   Fill `video-N/PROJECT_STATE.json` with the plan's locks and engine config. After a skill update, `--update-scripts` refreshes the video's `make.py`, `prompts.py` and `risks.py`; prompts already written stay as they are (rewrite one not yet generated with `prompts.py stills|clips --force <shot>`; a generated shot gets a new row with the next `v`).
 
 ### Phase 2: Reference Sheets
 1. Make only the recurring character, environment and product sheets listed in `PLAN.md`. Never make sheets for background extras. **Every environment sheet is a pair:** the main sheet, then a reverse made from it ([references/sheets/reverse-sheet.md](references/sheets/reverse-sheet.md)); a new place or camera angle added later gets its sheet approved before any still there. `make.py status` lists places still missing a reverse.

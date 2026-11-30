@@ -16,12 +16,14 @@ Hook 1 is the main song. When the brief asks for multiple hooks, first try makin
 
 Give the user, in this order, each in its own fenced copy box (and save them in `video-N/song/`):
 
-1. **Style** (`style.txt`): short positive keywords matching the brief's voice/accent/genre, never section structure, never a real artist:
+1. **Style** (`style.txt`): short positive keywords matching the brief's voice/accent/genre, never section structure, never a real artist. Name the accent of the brand's market (Suno drifts American otherwise): `northern English accent`, `Australian accent`, `soft Irish accent`.
    ```text
-   theatrical pop-rock, Broadway storytelling, 104 BPM, expressive mature female vocal, conversational talk-singing verses, belted choruses, driving piano, strings, punchy drums, vocals at 00:00, tight ending
+   theatrical pop-rock, Broadway storytelling, 104 BPM, expressive mature female vocal, Australian accent, conversational talk-singing verses, belted choruses, driving piano, strings, punchy drums, vocals at 00:00, tight ending
    ```
 2. **Hook 1 lyrics, the whole song** (`lyrics-hook-1.txt`): plain `[Verse]`, `[Chorus]`, `[Outro]`, `[End]` tags only; no `{music cues}` or `(backing answers)`; spell the brand name phonetically if Suno mispronounces it.
 3. **Then, once hook 1 is chosen: only the hook 2 and hook 3 opening lines** (`lyrics-hook-2.txt`, `lyrics-hook-3.txt`), each labelled with the hook-1 lines it replaces (only send full lyrics for hook 2/3 if Suno's Edit lyrics bugs out and you fall back to a fresh generation).
+
+**The client's own song or lyrics.** A take the client supplies goes straight to `song/takes/hook-1.*`: skip Suno and go on to §3 and §4. Lyrics the client has locked are sung as written: `song.py lyrics` will flag long lines, so plan two shots on a long line instead of rewriting it.
 
 Save the chosen takes as `video-N/song/takes/hook-1.mp3` (or `.wav`; and `hook-2.*`, `hook-3.*`). Check the take's total runtime against the brief's target duration before timing shots — if it runs far over target, flag it before planning.
 
@@ -36,9 +38,9 @@ transcribe --vocals video-N/song/takes/hook-1.mp3          # writes hook-1.vocal
 python3 <skill-dir>/scripts/song.py check video-N --take hook-1
 ```
 
-`check` lists each lyric line as DROPPED, PARTLY sung, or with EXTRA words (and when). Fix a bad line with Suno's phrase-level edit (replace that section) rather than a new song, then check again. Report what you found and what you changed.
+`check` lists each lyric line as DROPPED, PARTLY sung, or with EXTRA words (and when). Always verify every hook take's **first 10 s** and any **quiet spoken breaks** (run faster-whisper fallback where vocal-stem Parakeet drops soft speech/bridges). Fix a bad line with Suno's phrase-level edit (replace that section) rather than a new song, then check again. Report what you found and what you changed.
 
-**Silent head:** if the take has an instrumental intro the user wants gone, trim it in the edit and record the trim (`song_trim` in `PROJECT_STATE.json`, a dated line in `AGENTS.md`). PLAN times stay in take time; every edit position is PLAN time minus the trim.
+**Silent head / intro trim:** by default for short-form sung ads, trim any `>0.5 s` instrumental intro off the start of Suno tracks so the first vocal hook lands within `0.2–0.3 s` (instant scroll-stop). Record the trim (`song_trim` in `PROJECT_STATE.json`, a dated line in `AGENTS.md`); PLAN times stay in take time, and every edit position is PLAN time minus the trim.
 
 ## 4. Time every shot from the sung onsets
 
@@ -61,7 +63,7 @@ python3 <skill-dir>/scripts/song.py onsets video-N --take hook-1 --write    # re
 
 ## 6. Edit, hooks and captions
 
-- **Animatic before clips:** `make.py animatic --trim <song_trim>` (each shot held for its PLAN slot over the song), or `filmcraft-edit`'s `fc_hooks.py animatic` for a labelled FilmCraft timeline the user can scrub.
+- **Labeled FilmCraft still-animatic before clip spend (default gate on 40+ shot ads):** once stills pass QA, run `filmcraft-edit`'s `fc_hooks.py animatic --trim <song_trim>` (each still on its exact sung cut with its shot number top-left) so the user can scrub pacing and verify every still matches what's sung before paying for 1080p clips. (`make.py animatic --trim <song_trim>` renders a quick MP4 preview.)
 - **Hook 1** is built in FilmCraft from the 1080p finals over the full take on A1 (`filmcraft-edit`). Never run silence removal on a song ad.
 - **Hooks 2 and 3:** `fc_hooks.py clone video-N --take hook-2 --opening edit/open-2.json` puts hook 1's body on the new take, moving every cut onto the same sung word and keeping each clip at 100% speed. Re-run after every hook-1 change.
 - **Captions** (`captions-filmcraft`) are timed on each take's vocal stem and use the lyric sheet's lead lines.
