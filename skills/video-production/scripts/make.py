@@ -17,8 +17,10 @@ Run from anywhere; it works on the video folder that contains this scripts/ fold
   make.py pick 1a 2 [--clip]           keep take 2 as the shot's version
   make.py lastframe 8a 8b              chained clip: scene-8b-vK.jpg from the end of clip 8a's 1080p final
   make.py reuse 4 /path/clip.mp4       an approved still or clip from another video becomes shot 4's next version
-  make.py review stills|clips|finals [shots]
-                                       contact sheets in review/ (one image per page)
+  make.py crop 20 [--side left|right|center|top|bottom] [--zoom 1.8] [--box x,y,w,h] [--out PATH]
+                                       9:16 crop of an approved still for master-anchor close-ups (extra=[...])
+  make.py review stills|pairs|compare|clips|finals [shots]
+                                       contact sheets in review/ (pairs = consecutive [Shot N-1 | Shot N] for continuity)
   make.py animatic [--trim S] [--lead S]
                                        edit/animatic.mp4: every shot held for its PLAN.md slot (clips
                                        where they exist, from --lead s in, stills elsewhere) over the song
@@ -180,8 +182,12 @@ def expand(jobs):
     return run
 
 
+def job_inputs(j):
+    return [j["prompt_file"], *j.get("ingredient", []), *[j[k] for k in ("start_frame", "end_frame") if k in j]]
+
+
 def check_inputs(jobs, dry=False):
-    missing = sorted({p for j in jobs for p in [j["prompt_file"], *j["ingredient"]] if not Path(p).is_file()})
+    missing = sorted({p for j in jobs for p in job_inputs(j) if not Path(p).is_file()})
     if missing:
         if dry:
             print("note: missing files (would fail a real run):\n  " + "\n  ".join(missing))
@@ -191,12 +197,13 @@ def check_inputs(jobs, dry=False):
 
 def split_ready(run):
     """Drop jobs whose output exists (flow rejects a batch that feeds one job's output into another,
-    even a finished one) and hold back jobs whose ingredient is a still or clip not made yet."""
+    even a finished one) and hold back jobs whose ingredient or start/end frame is not made yet."""
     made_by = {j["output"]: j["id"] for kind in KINDS for j in load_jobs(kind)}
     todo = [j for j in run if not Path(j["output"]).is_file()]
     ready, waiting = [], {}
     for j in todo:
-        deps = sorted({made_by[p] for p in j["ingredient"] if p in made_by and not Path(p).is_file()})
+        refs = j.get("ingredient", []) + [j[k] for k in ("start_frame", "end_frame") if k in j]
+        deps = sorted({made_by[p] for p in refs if p in made_by and not Path(p).is_file()})
         if deps:
             waiting[shot(j)] = deps
         else:
@@ -337,7 +344,7 @@ def not_made(kind, ran, waiting, failed, pending):
         elif any(i == j["id"] or i.startswith(j["id"] + "-take") for i in ran):
             why = "FAILED: no output (see the log)"
         else:
-            missing = [p for p in [j["prompt_file"], *j["ingredient"]] if not Path(p).is_file()]
+            missing = [p for p in job_inputs(j) if not Path(p).is_file()]
             why = f"not run: missing {', '.join(Path(p).name for p in missing)}" if missing else "not run: not named in this command"
         rows.append((s, why))
     if rows:
@@ -366,9 +373,10 @@ def cmd_finals(args):
         finals.append({
             "id": j["id"] + "-final", "kind": "video", "prompt_file": j["prompt_file"],
             "aspect": j.get("aspect", "9:16"), "duration": j.get("duration", 4),
-            "resolution": "720p", "upsample": "1080p", "ingredient": j["ingredient"],
+            "resolution": "720p", "upsample": "1080p",
             "timeout": 1500,  # upsample jobs only go to paid accounts; flow picks one
             "output": str(draft.parent / "final" / draft.name),
+            **({"ingredient": j["ingredient"]} if "start_frame" not in j and "ingredient" in j else {}),
             **({"seed": j["seed"]} if "seed" in j else {}),
             **{k: j[k] for k in ("start_frame", "end_frame") if k in j},
         })
@@ -587,9 +595,53 @@ def _pick_ref_frame(job):
     return None
 
 
+def cmd_crop(args):
+    """Crop a 9:16 region from an approved still for master-anchor close-ups (extra=[...])."""
+    src = Path(args.shot)
+    if not src.is_file():
+        src = newest_in_all("stills", args.shot)
+    if not src or not src.is_file():
+        die(f"no still found for {args.shot!r}")
+    r = subprocess.run(["magick", "identify", "-format", "%w %h", str(src)], capture_output=True, text=True, check=True)
+    W, H = (int(v) for v in r.stdout.strip().split()[:2])
+    if args.box:
+        bx, by, bw, bh = (float(v) for v in args.box.split(","))
+        cw, ch = max(1, int(round(W * bw))), max(1, int(round(H * bh)))
+        x0, y0 = max(0, int(round(W * bx))), max(0, int(round(H * by)))
+    else:
+        z = max(1.05, args.zoom)
+        cw, ch = int(round(W / z)), int(round(H / z))
+        if args.side == "left":
+            x0, y0 = 0, (H - ch) // 3
+        elif args.side == "right":
+            x0, y0 = W - cw, (H - ch) // 3
+        elif args.side == "top":
+            x0, y0 = (W - cw) // 2, 0
+        elif args.side == "bottom":
+            x0, y0 = (W - cw) // 2, H - ch
+        else:
+            x0, y0 = (W - cw) // 2, (H - ch) // 3
+    x0, y0 = min(max(0, x0), max(0, W - cw)), min(max(0, y0), max(0, H - ch))
+    if args.out:
+        out = Path(args.out)
+    else:
+        tag = "box" if args.box else args.side
+        stem = src.stem.split("-v")[0].replace("scene-", "") if not Path(args.shot).is_file() else src.stem
+        out = VIDEO / "scenes" / "crops" / f"{stem}-{tag}.jpg"
+    if not out.is_absolute():
+        out = VIDEO / out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["magick", str(src), "-crop", f"{cw}x{ch}+{x0}+{y0}", "+repage", "-resize", "1080x1920^",
+                    "-gravity", "center", "-extent", "1080x1920", "-quality", "95", str(out)], check=True)
+    try:
+        print(out.relative_to(VIDEO))
+    except ValueError:
+        print(out)
+
+
 def cmd_review(args):
     kind = args.kind
-    base = "clips" if kind == "finals" else ("stills" if kind == "compare" else kind)
+    base = "clips" if kind == "finals" else ("stills" if kind in ("compare", "pairs") else kind)
     jobs = select(load_jobs(base), args.shots)
     if not jobs:
         die("nothing to review")
@@ -609,6 +661,22 @@ def cmd_review(args):
 def review_sheets(kind, jobs, out_dir, tmp):
     stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
     rows, missing = [], []  # each row: list of (label, path)
+    if kind == "pairs":
+        present = []
+        for j in jobs:
+            s, v = shot(j), version(j)
+            out = Path(j["output"])
+            if out.is_file():
+                present.append((f"{s} v{v}", out))
+            else:
+                missing.append(f"{s} v{v}")
+        tiles = []
+        for a, b in zip(present, present[1:]):
+            tiles += [a, b]
+        sheets = []
+        for i in range(0, len(tiles), 6):  # 3 adjacent [Shot N-1 | Shot N] pairs per sheet at 480x854
+            sheets.append(montage(tiles[i:i + 6], 2, "480x854", out_dir / f"pairs-{stamp}-{i // 6 + 1}.jpg"))
+        return sheets, missing
     if kind == "compare":
         pairs = []
         blank = None
@@ -644,13 +712,9 @@ def review_sheets(kind, jobs, out_dir, tmp):
             if not hd.is_file():
                 missing.append(f"{s} v{v} final")
                 continue
-            row = []
-            if out.is_file():
-                row.append((f"{s} v{v} draft", frame(out, ffprobe_duration(out) / 2, tmp / f"{s}-d.jpg")))
             d = ffprobe_duration(hd)
-            for name, t in (("start", 0.3), ("mid", d / 2), ("end", d - 0.3)):
-                row.append((f"{s} final {name}", frame(hd, t, tmp / f"{s}-f-{name}.jpg")))
-            rows.append(row)
+            ts = [min(max(0.2 + k * max(d - 0.4, 0.1) / 5, 0.05), max(d - 0.1, 0.05)) for k in range(6)]
+            rows.append([(f"{s} {t:.1f}s", frame(hd, t, tmp / f"{s}-f-{k}.jpg")) for k, t in enumerate(ts)])
             continue
         candidates = [(f"{s} v{v}", out)] if out.is_file() else [
             (f"{s} v{v} take {take_no(p)}", p) for p in variant_paths(out) if p.is_file()]
@@ -662,25 +726,17 @@ def review_sheets(kind, jobs, out_dir, tmp):
             else:
                 d = ffprobe_duration(path)
                 n = label.replace(" ", "-")
-                rows.append([(f"{label} {name}", frame(path, t, tmp / f"{n}-{name}.jpg"))
-                             for name, t in (("start", 0.3), ("mid", d / 2), ("end", max(d - 0.3, 0)))])
+                ts = [min(max(0.2 + k * max(d - 0.4, 0.1) / 5, 0.05), max(d - 0.1, 0.05)) for k in range(6)]
+                rows.append([(f"{label} {t:.1f}s", frame(path, t, tmp / f"{n}-{k}.jpg")) for k, t in enumerate(ts)])
     sheets = []
     if kind == "stills":
         tiles = [t for row in rows for t in row]
         for i in range(0, len(tiles), 10):
             sheets.append(montage(tiles[i:i + 10], 5, "300x533", out_dir / f"stills-{stamp}-{i // 10 + 1}.jpg"))
     else:
-        cols = 4 if kind == "finals" else 3
-        for i in range(0, len(rows), 4):
-            tiles = []
-            for row in rows[i:i + 4]:
-                if kind == "finals" and len(row) == 3:  # no draft on disk: pad so columns line up
-                    blank = tmp / "blank.jpg"
-                    if not blank.is_file():
-                        subprocess.run(["magick", "-size", "240x427", "xc:#111114", str(blank)], check=True)
-                    row = [("no draft", blank)] + row
-                tiles += row
-            sheets.append(montage(tiles, cols, "240x427", out_dir / f"{kind}-{stamp}-{i // 4 + 1}.jpg"))
+        for i in range(0, len(rows), 3):  # 6 evenly spaced frames per clip, 3 clips per sheet at 320x569
+            tiles = [t for row in rows[i:i + 3] for t in row]
+            sheets.append(montage(tiles, 6, "320x569", out_dir / f"{kind}-{stamp}-{i // 3 + 1}.jpg"))
     return sheets, missing
 
 
@@ -939,8 +995,14 @@ def main():
     p = sub.add_parser("reuse")
     p.add_argument("shot")
     p.add_argument("src")
+    p = sub.add_parser("crop")
+    p.add_argument("shot", help="shot id or path to an approved still")
+    p.add_argument("--side", choices=["left", "right", "center", "top", "bottom"], default="center")
+    p.add_argument("--zoom", type=float, default=1.8)
+    p.add_argument("--box", help="explicit normalized x,y,w,h (e.g. 0.42,0.05,0.55,0.75)")
+    p.add_argument("--out", help="default: scenes/crops/<shot>-<side>.jpg")
     p = sub.add_parser("review")
-    p.add_argument("kind", choices=["stills", "compare", "clips", "finals"])
+    p.add_argument("kind", choices=["stills", "pairs", "compare", "clips", "finals"])
     p.add_argument("shots", nargs="*")
     p = sub.add_parser("animatic")
     p.add_argument("--trim", type=float, default=0.0, help="seconds cut off the song/voiceover head in the edit")
@@ -958,6 +1020,7 @@ def main():
         "pick": lambda: cmd_pick(args),
         "lastframe": lambda: cmd_lastframe(args),
         "reuse": lambda: cmd_reuse(args),
+        "crop": lambda: cmd_crop(args),
         "review": lambda: cmd_review(args),
         "animatic": lambda: cmd_animatic(args),
         "speech": lambda: cmd_speech(args),

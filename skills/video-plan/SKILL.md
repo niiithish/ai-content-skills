@@ -64,6 +64,7 @@ Lock these five items in `PLAN.md` **before** generating a single still or clip:
   - Every shot starts from a composable still: characters already in place, facing/eyeline stated, objects already staged (door already open, sachet already torn), one clear action and end state.
   - **Ordinary actions only.** Doors opening, calendar pages flipping, stairs two at a time, hand-offs, left-hand actions, tearing packets and spins fail again and again. Stage the ordinary version (`video-production/references/model-easy-actions.md`); `plan.py lint` flags them.
   - Continuous moments (pour → sip; the same room a beat later) say `continues 22a` so production chains that still.
+  - **Multi-shot conversations / rooms:** designate ONE **Master Anchor two-shot** still first (`video-production/references/multi-shot-scenes.md`), locking character sides by landmarks (180° rule), and mark subsequent singles/OTS shots to derive from it (`crop of 20` / `OTS from 20`).
   - Note asset reuses explicitly (`reuse assets/clips/...`).
 
 ### 5. Cast, Sheets, Blocking & Light

@@ -398,6 +398,11 @@ def build_clip(spec, stills, times, row):
     people = bool(base.get("chars"))
     same = "characters, faces, hair, clothes, set, props, colours and light" if people else "set, objects, props, colours and light"
     head = HEAD.format(d=d, kind=cs["kind"], refs=refs_sentence, same=same)
+    if row.get("start_frame"):
+        head = (f"{d}-second vertical 9:16 {cs['kind']}. Single continuous shot, no cuts. "
+                f"Starts directly from the opening frame and preserves its exact {same} from frame 0. "
+                f"Do not add any person, object or prop that is not in the opening frame. Printed text on labels, caps, signs and screens stays exact. "
+                f"Every object stays whole and countable: nothing multiplies, appears from nowhere or vanishes. Objects obey gravity.")
     talk_part = f" {talk}" if talk else ""
     body = (f"{head}\n\nShot (0–{d} s): {row['action']}{talk_part} Camera: {row.get('cam', 'a slow, gentle push-in')}, smooth and continuous.\n\n"
             f"{LIGHT}\n\n" + (f"{cs['act']}\n\n" if people or st_name == "medical-cgi" else "") + f"{cs['style']}\n\n{sound} {NO_TEXT}")
@@ -453,9 +458,13 @@ def cmd_clips(spec, only, force, dry=False):
         if not dry and (not only or shot in only or s in only):
             m = write_prompt(pf, f"# clip {shot} v{row['v']} from {Path(refs[0][0]).name}\n\n```text\n{body}\n```\n", force)
             m and msgs.append(m)
-        jobs.append({"id": f"clip-{s}-v{row['v']}", "kind": "video", "prompt_file": rel(pf, base), "aspect": "9:16",
-                     "duration": d, "resolution": "720p", "timeout": 1500, "ingredient": [rel(r[0], base) for r in refs],
-                     "output": rel(out, base)})
+        job = {"id": f"clip-{s}-v{row['v']}", "kind": "video", "prompt_file": rel(pf, base), "aspect": "9:16",
+               "duration": d, "resolution": "720p", "timeout": 1500, "output": rel(out, base)}
+        if row.get("start_frame"):
+            job["start_frame"] = rel(refs[0][0], base)
+        else:
+            job["ingredient"] = [rel(r[0], base) for r in refs]
+        jobs.append(job)
         if not only or shot in only or s in only:
             total += credits(d)
             drv = f" (max {driver[shot]})" if shot in driver else ""
@@ -515,6 +524,15 @@ def cmd_lint(spec):
             warns.append(f"{where}: {rid} '{w}' -> {fix}")
         if row.get("facing", "main") not in ("main", "reverse", "both"):
             errs.append(f"{where}: facing must be main, reverse or both")
+        if row.get("facing", "main") == "main" and re.search(r"\b(over[- ]the[- ]shoulder|ots|looking back|reverse angle)\b", text, re.I):
+            warns.append(f"{where}: OTS/reverse framing with facing='main' — verify it shouldn't be facing='reverse' or 'both' so Flow doesn't duplicate the sofa/bench")
+    # Multi-shot conversation / room anchor check: consecutive stills in the same room with shared characters need a master anchor
+    ordered_stills = list(story_sort(spec, stills.items()))
+    for (s_prev, r_prev), (s_cur, r_cur) in zip(ordered_stills, ordered_stills[1:]):
+        if (r_prev.get("env") and r_prev.get("env") == r_cur.get("env")
+                and len(set(r_prev.get("chars", [])) & set(r_cur.get("chars", []))) >= 1
+                and not r_cur.get("prior") and not r_cur.get("extra")):
+            warns.append(f"still {s_cur} v{r_cur['v']}: continues same room '{r_cur['env']}' after {s_prev} with no prior= anchor or extra= crop — lock a master anchor still first (multi-shot-scenes.md)")
     times, _ = hook_max_times()
     merged = {m for r in clips.values() for m in r.get("merge", [])}
     for shot, row in clips.items():
@@ -536,8 +554,11 @@ def cmd_lint(spec):
             warns.append(f"{where}: dur {row['dur']} s leaves under 2 s of head-room over the {slot:.1f} s slot (the default would be {d if not row.get('dur') else clip_length(slot, None)[0]} s)")
         if d > 10:
             warns.append(f"{where}: {d} s needs Omni 1.2 (3-15 s); 1.1 accounts stop at 10")
-        if row.get("start_frame"):
-            errs.append(f"{where}: start_frame (Frames mode) is off by house rule; the still goes in as @image1")
+        st_row = stills.get(row.get("still_of", row["id"]), {})
+        back_txt = f"{row.get('action', '')} {st_row.get('scene', '')} {st_row.get('cam', '')}"
+        if (not row.get("start_frame") and st_row.get("chars")
+                and re.search(r"\b(from behind|walking away|back to camera|back view|away from camera)\b", back_txt, re.I)):
+            warns.append(f"{where}: back-view clip with front character sheet in --ingredient causes 180-deg turn-around flips — use start_frame=True and state 'seen ONLY from behind, never turns toward camera'")
         if shot not in times and not row.get("slot") and times:
             warns.append(f"{where}: not in PLAN.md's Time column; give it slot=seconds")
         beats = [float(m[1]) for m in re.finditer(r"\b\d+(?:\.\d+)?\s*[–-]\s*(\d+(?:\.\d+)?)\s*s\b", row.get("action", ""))]
