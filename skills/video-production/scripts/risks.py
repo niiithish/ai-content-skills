@@ -57,6 +57,8 @@ RISKS = [
      r"faces (her|him|them|its holder)|over (her|his|their) shoulder|fills the frame"),
     ("pour", r"\bpours?\b", "keep the glass fully in frame, camera locked, describe the fill second by second",
      r"fully in frame|locked"),
+    ("blank-packaging", r"\b(unbranded|blank[- ]label|plain white|label-?less|no[- ]label)\b[^.;]{0,30}\b(bottle|jar|tub|tube|box|pack|pouch|sachet|product|container|lotion|cream|serum|oil|supplement)s?\b",
+     "never use plain/unbranded competitor packaging: invent a realistic fictional brand name + colored retail label (e.g. 'SilkGlide', 'Harbour Glow') with no real trademarks"),
     ("bed-couple", r"\b(in|into|on|under) (the |a |their )?(bed|duvet|covers|mattress)\b[^.;]{0,60}\b(couple|husband|wife|partner|together|both|two)\b"
      r"|\b(couple|husband|wife|partner|both|two)\b[^.;]{0,60}\b(in|into|on|under) (the |a |their )?(bed|duvet|covers|mattress)\b",
      "Flow's safety filter blocks two people in bed: sit them dressed on the edge of the bed, or show the empty bed"),
