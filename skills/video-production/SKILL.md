@@ -55,7 +55,7 @@ After every batch, run `make.py review stills|clips|finals` to build grouped lab
 
 - [ ] **No burned-in captions, UI chrome, watermarks, or sheet grey backdrops.**
 - [ ] **Object & anatomy counts:** exact number of pills, softgels, papers, bottles, limbs, and characters from start to end frame.
-- [ ] **Anatomy & product placement logic:** product applied to the right body part (e.g., thighs, not calves), monitors/drawers facing their user, readable product label matching the real photo.
+- [ ] **Anatomy & product placement logic:** product applied to the right body part (e.g., thighs, not calves), monitors/drawers facing their user, readable hero label matching the real photo, and **realistic fictional brand labels** on all competitor/other products (never plain white or unbranded blank bottles — invent believable fictional names like `SilkGlide` or `Harbour Glow`).
 - [ ] **Before/after visual arc consistency:** transformation/beauty/health products visibly show the "before" problem state in early shots and the "after" result only after product introduction.
 - [ ] **Background & spatial continuity:** adjacent shots in the same room keep consistent walls, props, lighting, and left/right character positions.
 - [ ] **Voiceover / action match:** facial expression matches the VO emotion (no smiling on a problem line) and motion actually happens (no static "still image" clip).
