@@ -31,7 +31,9 @@ scripts/fc_captions.py words video-N/edit/hook-1.fcproj --vocals   # Sung ads: s
 ```
 
 - **Sung ads (Suno / AI singing):** pass `--vocals` (or auto-enabled when `song/` exists). This runs `vocals` (MelBand RoFormer) -> `transcribe` so word timing, pauses, and waveform checks run on the isolated vocal stem rather than the full mix. The project's audio track is never modified.
-- **Parakeet sung-vocal dropout guard:** On separated vocal stems, Parakeet can silently drop a 5–25 s sung bridge/chorus (causing `plan` to mark 20+ blocks `GUESSED` and squash them). Always diff `captions/<stem>.pk.json` against `<stem>.fw.json` and splice faster-whisper words into any `>2.5 s` Parakeet gap before running `plan` or cross-hook word alignment.
+- **Parakeet sung-vocal dropout guard:** On separated vocal stems, Parakeet can silently drop a 5–25 s sung bridge/chorus (causing `plan` to mark 20+ blocks `GUESSED` and squash them). Always diff `captions/<stem>.pk.json` against `<stem>.fw.json` and splice faster-whisper words into any `>2.5 s` Parakeet gap before running `plan` or cross-hook word alignment. Also diff ASR words against the locked lyrics to catch proper-noun/homophone slips (e.g., `"Pat"` vs `"pass"`) before building `V3`.
+- **Mandatory vocal-coverage audit before handback:** Never trust `fc_captions.py build` blindly on sung or fast-paced audio — verify every vocal-active interval of the isolated `.vo.wav` stem has `V3` caption coverage (0 uncaptioned vocal gaps `≥ 0.20 s` and 0 `<10f` flash captions) before handing back.
+- **Never delete `Graphic` bin items** without confirming zero `V2`/`V3` references — `fc_captions.py build` reuses existing `Graphic` bin item IDs, so deleting an old `V2` badge bin item breaks `V3` captions.
 - Run `words` in the background while preparing the script; check for `captions/<stem>.fw.json` rather than polling with `pgrep`.
 
 ### 2. Plan & review caption blocks

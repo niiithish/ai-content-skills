@@ -41,7 +41,7 @@ A frontal head-on plate looks like a nice photo but fails as a video location: i
 
 **Exterior / stadium / landscape:** strong foreground, lateral depth, far boundary or focal structure, at least one adjoining side. Entrances, routes, and landmarks stay readable.
 
-**Avoid:** flat head-on façades, centered one-point symmetry, fisheye, extreme ultra-wide stretch, aerial top-down. The main sheet is the 3/4 establishing hero; the reverse sheet ([reverse-sheet.md](reverse-sheet.md)) and any extra angle (a stair top, a window view) are made from it and must agree with it.
+**Avoid:** flat head-on façades, centered one-point symmetry, fisheye, extreme ultra-wide stretch, aerial top-down, unguarded open stair drops (always include a continuous waist-high balustrade on landings/stairwells), floating beams, or mirrors mounted too high for a seated/standing person to see themselves. "Simple" never means a sterile all-white hospital box — keep warm color and house-wide material cohesion. The main sheet is the 3/4 establishing hero; the reverse sheet ([reverse-sheet.md](reverse-sheet.md)) and any extra angle (a stair top, a window view, a hero crowded shelf) are made from it and must agree with it — present each Main (left) vs. Reverse (right) pair side by side for review.
 
 ## Spatial rules
 

@@ -47,12 +47,12 @@ Shared overlays (`exploding-head-iphone.png`, `cta-arrows-red.png`, `switch-clic
    - Back up every `.fcproj` to `edit/backup-<date>-<what>/` before scripting. Never move clips the user placed unless asked.
 6. **Clone hooks 2–3 from the approved hook 1.** Swap only the opening; keep hook 1's entire body intact and verify with `audit.py --body-of`. Sung ads, whose takes drift: `scripts/fc_hooks.py clone` (see [voiceover.md](references/voiceover.md)).
 7. **Pre-handback QA gate (mandatory before showing the user or exporting).** Run `audit.py` and `fc_qa.py` (see below).
-8. **Export** (only when asked):
+8. **Export** (only when asked — **ALWAYS via `scripts/fc.py export`, NEVER raw `filmcraft-cli export`**):
    ```bash
    scripts/fc.py export video-N/edit/hook-1.fcproj -o video-N/deliverables/<Brand>_<Concept>_Hook1_9x16.mp4
    scripts/fc.py export video-N/edit/hook-{1,2,3}.fcproj -d video-N/deliverables
    ```
-   Run exports in the background, one hook after another (GPU VA-API encoding, H.264 High 6 Mb/s VBR 1-pass, AAC 192k, ~45 MB/min). Never render or stitch a FilmCraft edit with `ffmpeg`.
+   `fc.py export` enforces **Intel Arc GPU VA-API hardware encoding** at the locked **6 Mbps H.264 High + 192k AAC** preset (~45 MB/min) and guards against stray `mark_in`/`mark_out` markers. Raw `filmcraft-cli export` defaults to CPU software encoding at ~14 Mbps (~400 MB) — never use it, and never render or stitch a FilmCraft edit with `ffmpeg`. When re-exporting an earlier video, `ffprobe` its existing deliverable first so bitrate/codec/size match. Never re-export already-exported projects unless explicitly asked for that project.
 
 ## Core Scripts
 
@@ -93,3 +93,4 @@ Fix any `FAIL` (black frames, offline media, fractional clips, dropped transitio
 - **No destructive speed hacks:** Never slow clips to ~77% or apply heavy audio time-stretching that makes voices sound robotic. Keep talking-head speedups within natural bounds (1.0x–1.15x unless a reference explicitly demands higher WPM).
 - **No jarring hard-cut jump zooms on silences:** Use a slow continuous zoom across hook openings or cover cuts with B-roll/inserts; do not slap repetitive hard 100→110% jumps on awkward silence cuts.
 - **No unasked exports or rebuilds:** Ask before exporting, deleting clips, or rebuilding a user-tweaked project. Always move previous exports to `deliverables/pre-<what>/` before re-exporting.
+- **Fast surgical timeline edits:** For simple gap fills or single-clip placements, use `fc.py` + documented commands (`file.import`, `timeline.place`, `media.replaceFootage`) in 1–2 batched commands — never probe raw `.fcproj` JSON or `--help` one turn at a time.

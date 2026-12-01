@@ -190,6 +190,26 @@ def probe(path):
     return json.loads(out.stdout or "{}")
 
 
+def seq_info(project):
+    """Return (end_seconds, has_marks) for the first Sequence in a .fcproj."""
+    T = 254016000000
+    try:
+        data = json.loads(Path(project).read_text())
+        items = data.get("project", {}).get("items", {})
+        for it in items.values():
+            seq = it.get("kind", {}).get("Sequence")
+            if not seq:
+                continue
+            has_marks = seq.get("mark_in") is not None or seq.get("mark_out") is not None
+            ends = [c.get("start", 0) + c.get("duration", 0)
+                    for tr in seq.get("video_tracks", []) + seq.get("audio_tracks", [])
+                    for c in tr.get("items", [])]
+            return (max(ends) / T if ends else 0.0), has_marks
+    except (OSError, ValueError):
+        pass
+    return 0.0, False
+
+
 def cmd_export(a):
     if bool(a.out) == bool(a.dir):
         die("give -o OUT for one project or -d DIR for several")
@@ -209,8 +229,12 @@ def cmd_export(a):
         settings = dict(META, bitrateKbps=a.kbps, maxBitrateKbps=int(a.kbps * 1.5))
         burn = has_caption_tracks(p) and not a.no_captions  # FilmCraft's default leaves caption tracks out
         params = {"path": str(tmp), "format": "h264", "settings": settings, "wait": True, "burnCaptions": burn}
+        seq_end, has_marks = seq_info(p)
         if a.start is not None:
             params.update(range="custom", startSeconds=a.start, endSeconds=a.end)
+        elif has_marks and seq_end > 0:
+            print(f"note: {p.name} has a stray mark_in/mark_out; exporting full sequence 0.0–{seq_end:.2f} s instead")
+            params.update(range="custom", startSeconds=0.0, endSeconds=seq_end)
         t0 = time.time()
         r = subprocess.run(["nice", "-n", "10", CLI, "--project", str(p), "--compact", "exec", "file.exportMedia",
                             json.dumps(params)], capture_output=True, text=True)
@@ -228,6 +252,8 @@ def cmd_export(a):
               f"{'+'.join(codecs)}  captions track: {'burned' if burn else 'none'}  ({time.time() - t0:.0f} s to export)")
         if not ok:
             die("expected H.264 video + AAC audio")
+        if a.start is None and seq_end > 5.0 and dur < seq_end - 2.0:
+            die(f"{p.name}: exported only {dur:.1f} s of a {seq_end:.1f} s sequence (check mark_in/mark_out)")
 
 
 def main():
