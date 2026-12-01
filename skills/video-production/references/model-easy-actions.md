@@ -19,7 +19,7 @@ Image and video models draw what they have seen thousands of times. An action th
 |---|---|
 | Running up or down stairs two at a time; any unusual gait | Walks briskly down the full flight, one hand on the rail, jumps off the last three steps and lands on both feet |
 | Opening or closing a door, a larder, a fridge, an oven | Start with it already open (or never in frame); a person walks through an open doorway; an off-screen door sound. Never "the door pushes back" |
-| Flipping, writing on or ticking a calendar | A static calendar; a light breeze lifts the page corner; a sticky note already on it; jump years with a wipe cut between two calendar stills |
+| Flipping, writing on or ticking a calendar | A static wall calendar showing a **real month and year** (current month/year or story month, e.g. `DECEMBER 2026`, with all dates printed and only the elapsed days/weeks crossed off — never a fake `"WEEK 2"` calendar header); a light breeze lifts the page corner; jump months/years with a wipe cut between two calendar stills |
 | Writing, typing, ticking a form with a pen | Show the finished mark already there, or the pen tip resting on the box; one tick at a stated second, hand already in frame |
 | Hand-offs between two people (passing a phone, a box, a drink) | Two shots: one holds it out, the next already holds it. Or the object sits on a table between them |
 | Left-hand actions | The same action in the right hand, its frame side named |
